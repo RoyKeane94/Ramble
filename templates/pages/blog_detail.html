@@ -9,8 +9,17 @@
 {% block og_title %}{{ post.title }}{% endblock %}
 {% block og_description %}{{ post.seo_description }}{% endblock %}
 {% block og_url %}{{ PUBLIC_BASE_URL }}{{ post.get_absolute_url }}{% endblock %}
+{% block twitter_url %}{{ PUBLIC_BASE_URL }}{{ post.get_absolute_url }}{% endblock %}
 {% block twitter_title %}{{ post.title }}{% endblock %}
 {% block twitter_description %}{{ post.seo_description }}{% endblock %}
+{% block extra_head %}
+{% if post.published_at %}
+<meta property="article:published_time" content="{{ post.published_at|date:'c' }}">
+{% endif %}
+{% if post.updated_at %}
+<meta property="article:modified_time" content="{{ post.updated_at|date:'c' }}">
+{% endif %}
+{% endblock %}
 {% block body_class %}is-landing-page{% endblock %}
 {% block body_attrs %} data-app-page="blog"{% endblock %}
 {% block app_title %}{% if post.section == "celebrants" %}Celebrants{% else %}Blog{% endif %}{% endblock %}
