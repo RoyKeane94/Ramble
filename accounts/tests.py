@@ -956,6 +956,68 @@ class CrmDashboardTests(TestCase):
         self.assertContains(filtered, "crm-filter-select")
         self.assertContains(filtered, "crm-heading-actions")
 
+    def test_crm_filters_by_stage_and_last_contacted(self):
+        self.client.force_login(self.superuser)
+        self.contact.stage = "emailed"
+        self.contact.last_contacted_on = timezone.localdate()
+        self.contact.save(update_fields=["stage", "last_contacted_on"])
+        CrmContact.objects.create(
+            first_name="Sam",
+            business_name="Cold Lead Co",
+            tracking_slug="cold-lead-co",
+            stage="not_contacted",
+        )
+        by_stage = self.client.get(reverse("crm"), {"stage": "emailed"})
+        self.assertEqual(by_stage.status_code, 200)
+        self.assertContains(by_stage, "Analytical Engines")
+        self.assertNotContains(by_stage, "Cold Lead Co")
+        self.assertEqual(by_stage.context["crm_stage_filter"], "emailed")
+        self.assertContains(by_stage, 'name="stage"')
+        self.assertContains(by_stage, "All stages")
+
+        never = self.client.get(reverse("crm"), {"last_contacted": "never"})
+        self.assertEqual(never.status_code, 200)
+        self.assertContains(never, "Cold Lead Co")
+        self.assertNotContains(never, "Analytical Engines")
+        self.assertEqual(never.context["crm_last_contacted_filter"], "never")
+        self.assertContains(never, 'name="last_contacted"')
+        self.assertContains(never, "Any last contact")
+
+        recent = self.client.get(reverse("crm"), {"last_contacted": "7d"})
+        self.assertEqual(recent.status_code, 200)
+        self.assertContains(recent, "Analytical Engines")
+        self.assertNotContains(recent, "Cold Lead Co")
+
+    def test_crm_sorts_by_last_contacted(self):
+        self.client.force_login(self.superuser)
+        self.contact.last_contacted_on = timezone.localdate() - timedelta(days=10)
+        self.contact.save(update_fields=["last_contacted_on"])
+        newer = CrmContact.objects.create(
+            first_name="Zoe",
+            business_name="Zebra Outreach",
+            tracking_slug="zebra-outreach",
+            last_contacted_on=timezone.localdate(),
+        )
+        CrmContact.objects.create(
+            first_name="No",
+            business_name="Never Touch",
+            tracking_slug="never-touch",
+        )
+
+        newest_first = self.client.get(reverse("crm"), {"sort": "last_contacted_desc"})
+        self.assertEqual(newest_first.status_code, 200)
+        self.assertEqual(newest_first.context["crm_sort"], "last_contacted_desc")
+        self.assertContains(newest_first, 'name="sort"')
+        ordered = list(newest_first.context["contacts"])
+        self.assertEqual(ordered[0].pk, newer.pk)
+        self.assertEqual(ordered[1].pk, self.contact.pk)
+        self.assertIsNone(ordered[2].last_contacted_on)
+
+        oldest_first = self.client.get(reverse("crm"), {"sort": "last_contacted_asc"})
+        ordered_asc = list(oldest_first.context["contacts"])
+        self.assertEqual(ordered_asc[0].pk, self.contact.pk)
+        self.assertEqual(ordered_asc[1].pk, newer.pk)
+
     @override_settings(
         PUBLIC_BASE_URL="https://yourramble.com",
         TRACKING_BASE_URL="https://yourramble.com",

@@ -10,6 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db.models import Case, F, IntegerField, When
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -386,35 +387,153 @@ def _crm_open_request_ignored(request):
     return _is_bot(request.META.get("HTTP_USER_AGENT", ""))
 
 
-def _crm_type_filter(request):
-    value = (request.GET.get("type") or request.POST.get("type") or "").strip()
-    allowed = {choice for choice, _label in CrmContact.ContactType.choices}
+CRM_LAST_CONTACTED_CHOICES = (
+    ("never", "Never contacted"),
+    ("7d", "Last 7 days"),
+    ("30d", "Last 30 days"),
+    ("90d", "Last 90 days"),
+    ("older", "Over 90 days ago"),
+)
+
+CRM_SORT_CHOICES = (
+    ("name", "Name A–Z"),
+    ("last_contacted_desc", "Last contacted · newest"),
+    ("last_contacted_asc", "Last contacted · oldest"),
+    ("follow_up", "Next follow-up"),
+    ("stage", "Stage"),
+    ("newest", "Recently added"),
+)
+CRM_SORT_DEFAULT = "name"
+
+
+def _crm_choice_filter(request, param, choices):
+    value = (request.GET.get(param) or request.POST.get(param) or "").strip()
+    allowed = {choice for choice, _label in choices}
     if value and value not in allowed:
         return ""
     return value
 
 
-def _crm_list_url(page=None, contact_type=""):
-    url = reverse("crm")
-    params = []
+def _crm_type_filter(request):
+    return _crm_choice_filter(request, "type", CrmContact.ContactType.choices)
+
+
+def _crm_stage_filter(request):
+    return _crm_choice_filter(request, "stage", CrmContact.Stage.choices)
+
+
+def _crm_last_contacted_filter(request):
+    return _crm_choice_filter(request, "last_contacted", CRM_LAST_CONTACTED_CHOICES)
+
+
+def _crm_sort(request):
+    value = (request.GET.get("sort") or request.POST.get("sort") or "").strip()
+    allowed = {choice for choice, _label in CRM_SORT_CHOICES}
+    if value in allowed:
+        return value
+    return CRM_SORT_DEFAULT
+
+
+def _crm_filters(request):
+    return {
+        "contact_type": _crm_type_filter(request),
+        "stage": _crm_stage_filter(request),
+        "last_contacted": _crm_last_contacted_filter(request),
+        "sort": _crm_sort(request),
+    }
+
+
+def _crm_filter_params(contact_type="", stage="", last_contacted="", sort=CRM_SORT_DEFAULT):
+    params = {}
     if contact_type:
-        params.append(f"type={contact_type}")
+        params["type"] = contact_type
+    if stage:
+        params["stage"] = stage
+    if last_contacted:
+        params["last_contacted"] = last_contacted
+    if sort and sort != CRM_SORT_DEFAULT:
+        params["sort"] = sort
+    return params
+
+
+def _crm_list_url(
+    page=None,
+    contact_type="",
+    stage="",
+    last_contacted="",
+    sort=CRM_SORT_DEFAULT,
+):
+    url = reverse("crm")
+    params = _crm_filter_params(
+        contact_type=contact_type,
+        stage=stage,
+        last_contacted=last_contacted,
+        sort=sort,
+    )
     try:
         number = int(page)
     except (TypeError, ValueError):
         number = 1
     if number > 1:
-        params.append(f"page={number}")
+        params["page"] = number
     if not params:
         return url
-    return f"{url}?{'&'.join(params)}"
+    return f"{url}?{urlencode(params)}"
 
 
-def _crm_queryset(contact_type=""):
+def _crm_queryset(
+    contact_type="",
+    stage="",
+    last_contacted="",
+    sort=CRM_SORT_DEFAULT,
+):
     contacts = CrmContact.objects.all()
     if contact_type:
         contacts = contacts.filter(contact_type=contact_type)
-    return contacts
+    if stage:
+        contacts = contacts.filter(stage=stage)
+    if last_contacted == "never":
+        contacts = contacts.filter(last_contacted_on__isnull=True)
+    elif last_contacted in {"7d", "30d", "90d"}:
+        days = int(last_contacted[:-1])
+        since = timezone.localdate() - timedelta(days=days)
+        contacts = contacts.filter(last_contacted_on__gte=since)
+    elif last_contacted == "older":
+        cutoff = timezone.localdate() - timedelta(days=90)
+        contacts = contacts.filter(last_contacted_on__lt=cutoff)
+
+    name_order = ("business_name", "first_name", "id")
+    if sort == "last_contacted_desc":
+        return contacts.order_by(
+            F("last_contacted_on").desc(nulls_last=True),
+            *name_order,
+        )
+    if sort == "last_contacted_asc":
+        return contacts.order_by(
+            F("last_contacted_on").asc(nulls_last=True),
+            *name_order,
+        )
+    if sort == "follow_up":
+        return contacts.order_by(
+            F("next_follow_up_on").asc(nulls_last=True),
+            *name_order,
+        )
+    if sort == "stage":
+        stage_rank = Case(
+            *[
+                When(stage=value, then=index)
+                for index, (value, _label) in enumerate(CrmContact.Stage.choices)
+            ],
+            default=len(CrmContact.Stage.choices),
+            output_field=IntegerField(),
+        )
+        return contacts.annotate(_stage_rank=stage_rank).order_by(
+            "_stage_rank",
+            *name_order,
+        )
+    if sort == "newest":
+        return contacts.order_by("-created_at", "-id")
+    return contacts.order_by(*name_order)
 
 
 def _crm_page(request, queryset):
@@ -422,8 +541,9 @@ def _crm_page(request, queryset):
 
 
 def _crm_list_context(request, *, form, editing=None, crm_modal_open=False):
-    contact_type = _crm_type_filter(request)
-    page_obj = _crm_page(request, _crm_queryset(contact_type))
+    filters = _crm_filters(request)
+    page_obj = _crm_page(request, _crm_queryset(**filters))
+    filter_query = urlencode(_crm_filter_params(**filters))
     return {
         "contacts": page_obj.object_list,
         "page_obj": page_obj,
@@ -432,8 +552,16 @@ def _crm_list_context(request, *, form, editing=None, crm_modal_open=False):
         "editing": editing,
         "crm_modal_open": crm_modal_open,
         "crm_return_page": page_obj.number,
-        "crm_type_filter": contact_type,
+        "crm_type_filter": filters["contact_type"],
         "crm_type_choices": CrmContact.ContactType.choices,
+        "crm_stage_filter": filters["stage"],
+        "crm_stage_choices": CrmContact.Stage.choices,
+        "crm_last_contacted_filter": filters["last_contacted"],
+        "crm_last_contacted_choices": CRM_LAST_CONTACTED_CHOICES,
+        "crm_sort": filters["sort"],
+        "crm_sort_choices": CRM_SORT_CHOICES,
+        "crm_filter_query": filter_query,
+        "crm_return_url": _crm_list_url(page=page_obj.number, **filters),
     }
 
 
@@ -445,7 +573,7 @@ def crm_list(request):
         form = CrmContactForm(request.POST)
         if form.is_valid():
             form.save()
-            return redirect(_crm_list_url(contact_type=_crm_type_filter(request)))
+            return redirect(_crm_list_url(**_crm_filters(request)))
     return render(
         request,
         "accounts/crm.html",
@@ -464,12 +592,12 @@ def crm_edit(request, pk):
     contact = get_object_or_404(CrmContact, pk=pk)
     form = CrmContactForm(instance=contact)
     page = request.GET.get("page") or request.POST.get("page")
-    contact_type = _crm_type_filter(request)
+    filters = _crm_filters(request)
     if request.method == "POST":
         form = CrmContactForm(request.POST, instance=contact)
         if form.is_valid():
             form.save()
-            return redirect(_crm_list_url(page=page, contact_type=contact_type))
+            return redirect(_crm_list_url(page=page, **filters))
     return render(
         request,
         "accounts/crm.html",
@@ -491,7 +619,7 @@ def crm_delete(request, pk):
     return redirect(
         _crm_list_url(
             page=request.POST.get("page") or request.GET.get("page"),
-            contact_type=_crm_type_filter(request),
+            **_crm_filters(request),
         )
     )
 
@@ -499,7 +627,7 @@ def crm_delete(request, pk):
 def _crm_return_from_request(request):
     return _crm_list_url(
         page=request.POST.get("page") or request.GET.get("page"),
-        contact_type=_crm_type_filter(request),
+        **_crm_filters(request),
     )
 
 

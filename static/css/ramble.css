@@ -5432,6 +5432,10 @@ textarea.blog-input {
 }
 
 .crm-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin: 0;
 }
 
