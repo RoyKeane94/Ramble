@@ -7,6 +7,8 @@ import re
 
 from django.utils.safestring import mark_safe
 
+from .public_urls import public_absolute_url
+
 # [label](https://example.com) or [label](/relative/path)
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 # Bare http(s) URLs; trailing punctuation is left outside the link.
@@ -22,8 +24,9 @@ def _allowed_href(url: str) -> str | None:
     if lower.startswith(("http://", "https://", "mailto:")):
         return url
     # Same-site paths only (no protocol-relative //evil.com).
+    # Expand to the canonical https host so crawlers skip redirect hops.
     if url.startswith("/") and not url.startswith("//"):
-        return url
+        return public_absolute_url(url)
     return None
 
 

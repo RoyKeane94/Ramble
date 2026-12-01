@@ -8,8 +8,9 @@ import secrets
 from datetime import timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from django.conf import settings
 from django.utils import timezone
+
+from core.public_urls import public_base_url
 
 from .models import (
     ACCESS_TOKEN_PREFIX,
@@ -26,14 +27,6 @@ from .models import (
 ACCESS_TOKEN_TTL = timedelta(hours=1)
 REFRESH_TOKEN_TTL = timedelta(days=30)
 AUTH_CODE_TTL = timedelta(minutes=10)
-
-def public_base_url(request=None) -> str:
-    base = getattr(settings, "PUBLIC_BASE_URL", "").strip().rstrip("/")
-    if base:
-        return base
-    if request is not None:
-        return request.build_absolute_uri("/").rstrip("/")
-    return "https://yourramble.com"
 
 
 def mcp_resource_url(request=None) -> str:

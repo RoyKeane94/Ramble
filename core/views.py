@@ -13,6 +13,7 @@ from .error_pages import render_error_page
 from .forms import BlogPostForm, SupportRequestForm
 from .logging import log_web_error
 from .models import BlogPost
+from .public_urls import public_absolute_url
 
 # Browsers/bots probe these at the site root; don't spam ErrorLog when they 404.
 _NOISE_404_PATHS = frozenset(
@@ -164,7 +165,7 @@ def robots_txt(request):
     lines.extend(
         [
             "",
-            f"Sitemap: {request.build_absolute_uri('/sitemap.xml')}",
+            f"Sitemap: {public_absolute_url('/sitemap.xml', request)}",
         ]
     )
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
@@ -193,7 +194,7 @@ def sitemap_xml(request):
         pages.append(("/celebrants/", celebrants_lastmod))
     url_entries = []
     for path, lastmod in pages:
-        loc = request.build_absolute_uri(path)
+        loc = public_absolute_url(path, request)
         url_entries.append(
             "  <url>\n"
             f"    <loc>{loc}</loc>\n"
@@ -202,7 +203,7 @@ def sitemap_xml(request):
         )
     for post in published:
         lastmod = (post.updated_at or post.published_at).date().isoformat()
-        loc = request.build_absolute_uri(post.get_absolute_url())
+        loc = public_absolute_url(post.get_absolute_url(), request)
         url_entries.append(
             "  <url>\n"
             f"    <loc>{loc}</loc>\n"
@@ -223,7 +224,7 @@ def llms_txt(request):
     celebrants_posts = [
         {
             "heading": post.display_heading,
-            "url": request.build_absolute_uri(post.get_absolute_url()),
+            "url": public_absolute_url(post.get_absolute_url(), request),
             "description": post.seo_description,
         }
         for post in BlogPost.objects.filter(
@@ -235,15 +236,15 @@ def llms_txt(request):
         request,
         "llms.txt",
         {
-            "home": request.build_absolute_uri("/"),
-            "privacy": request.build_absolute_uri("/privacy/"),
-            "terms": request.build_absolute_uri("/terms/"),
-            "support": request.build_absolute_uri("/support/"),
-            "blog": request.build_absolute_uri("/blog/"),
-            "celebrants": request.build_absolute_uri("/celebrants/"),
+            "home": public_absolute_url("/", request),
+            "privacy": public_absolute_url("/privacy/", request),
+            "terms": public_absolute_url("/terms/", request),
+            "support": public_absolute_url("/support/", request),
+            "blog": public_absolute_url("/blog/", request),
+            "celebrants": public_absolute_url("/celebrants/", request),
             "celebrants_posts": celebrants_posts,
-            "signup": request.build_absolute_uri("/signup/"),
-            "login": request.build_absolute_uri("/login/"),
+            "signup": public_absolute_url("/signup/", request),
+            "login": public_absolute_url("/login/", request),
             "app_store": getattr(
                 settings,
                 "APP_STORE_URL",
@@ -259,11 +260,11 @@ def security_txt(request):
         "%Y-%m-%dT%H:%M:%SZ"
     )
     body = (
-        f"Contact: {request.build_absolute_uri('/support/')}\n"
+        f"Contact: {public_absolute_url('/support/', request)}\n"
         f"Expires: {expires}\n"
         f"Preferred-Languages: en\n"
-        f"Canonical: {request.build_absolute_uri('/.well-known/security.txt')}\n"
-        f"Policy: {request.build_absolute_uri('/privacy/')}\n"
+        f"Canonical: {public_absolute_url('/.well-known/security.txt', request)}\n"
+        f"Policy: {public_absolute_url('/privacy/', request)}\n"
     )
     return HttpResponse(body, content_type="text/plain; charset=utf-8")
 

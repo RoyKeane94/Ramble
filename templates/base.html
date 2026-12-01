@@ -8,7 +8,7 @@
   <title>{% block title %}Ramble{% endblock %}</title>
   {% load static %}
   {% if PUBLIC_BASE_URL %}<link rel="canonical" href="{{ PUBLIC_BASE_URL }}{{ request.path }}">{% endif %}
-  <link rel="describedby" href="/llms.txt">
+  {% if PUBLIC_BASE_URL %}<link rel="describedby" href="{{ PUBLIC_BASE_URL }}/llms.txt">{% else %}<link rel="describedby" href="/llms.txt">{% endif %}
   <link rel="icon" href="{% static 'img/favicon.ico' %}" sizes="any">
   <link rel="icon" type="image/png" href="{% static 'img/favicon-32.png' %}" sizes="32x32">
   <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">

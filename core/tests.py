@@ -80,7 +80,10 @@ class SecurityHeaderTests(SimpleTestCase):
         self.assertIn("microphone=(self)", response["Permissions-Policy"])
         self.assertIn("camera=()", response["Permissions-Policy"])
         self.assertEqual(response["Cross-Origin-Resource-Policy"], "same-origin")
-        self.assertEqual(response["Link"], '</llms.txt>; rel="describedby"')
+        self.assertEqual(
+            response["Link"],
+            '<https://yourramble.com/llms.txt>; rel="describedby"',
+        )
 
     @override_settings(
         SECURE_HSTS_SECONDS=31536000,
@@ -177,9 +180,8 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("Disallow: /notes/", body)
         self.assertIn("Allow: /llms.txt", body)
         self.assertIn("Allow: /sitemap.xml", body)
-        self.assertIn("Sitemap: http://testserver/sitemap.xml", body)
+        self.assertIn("Sitemap: https://yourramble.com/sitemap.xml", body)
         self.assertIn("/llms.txt", body)
-        self.assertNotIn("yourramble.com", body)
 
     @override_settings(ADMIN_URL="secret-panel")
     def test_robots_txt_does_not_advertise_custom_admin_url(self):
@@ -194,17 +196,18 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("xml", response["Content-Type"])
         body = response.content.decode()
         self.assertIn("<urlset", body)
-        self.assertIn("<loc>http://testserver/</loc>", body)
-        self.assertIn("<loc>http://testserver/privacy/</loc>", body)
-        self.assertIn("<loc>http://testserver/terms/</loc>", body)
-        self.assertIn("<loc>http://testserver/support/</loc>", body)
-        self.assertIn("<loc>http://testserver/blog/</loc>", body)
-        self.assertIn("<loc>http://testserver/signup/</loc>", body)
+        self.assertIn("<loc>https://yourramble.com/</loc>", body)
+        self.assertIn("<loc>https://yourramble.com/privacy/</loc>", body)
+        self.assertIn("<loc>https://yourramble.com/terms/</loc>", body)
+        self.assertIn("<loc>https://yourramble.com/support/</loc>", body)
+        self.assertIn("<loc>https://yourramble.com/blog/</loc>", body)
+        self.assertIn("<loc>https://yourramble.com/signup/</loc>", body)
         self.assertIn("<lastmod>", body)
         self.assertNotIn("<changefreq>", body)
         self.assertNotIn("<priority>", body)
         self.assertNotIn("/login/", body)
         self.assertNotIn("llms.txt", body)
+        self.assertNotIn("http://testserver", body)
 
     def test_llms_txt(self):
         response = self.client.get("/llms.txt")
@@ -222,23 +225,26 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("### How much does it cost?", body)
         self.assertIn("£9.99 a month", body)
         self.assertIn("tom@yourramble.com", body)
-        self.assertIn("[Home](", body)
-        self.assertIn("/privacy/", body)
-        self.assertIn("/terms/", body)
-        self.assertIn("/support/", body)
+        self.assertIn("[Home](https://yourramble.com/)", body)
+        self.assertIn("https://yourramble.com/privacy/", body)
+        self.assertIn("https://yourramble.com/terms/", body)
+        self.assertIn("https://yourramble.com/support/", body)
         self.assertIn("## Optional\n\n", body)
         self.assertIn("apps.apple.com", body)
+        self.assertNotIn("http://testserver", body)
 
     def test_security_txt(self):
         response = self.client.get("/.well-known/security.txt")
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/plain", response["Content-Type"])
         body = response.content.decode()
-        self.assertIn("Contact:", body)
-        self.assertIn("/support/", body)
+        self.assertIn("Contact: https://yourramble.com/support/", body)
         self.assertIn("Expires:", body)
-        self.assertIn("Canonical:", body)
-        self.assertIn("/.well-known/security.txt", body)
+        self.assertIn(
+            "Canonical: https://yourramble.com/.well-known/security.txt", body
+        )
+        self.assertIn("Policy: https://yourramble.com/privacy/", body)
+        self.assertNotIn("http://testserver", body)
 
 
 class TrafficRecordingTests(TestCase):
@@ -741,7 +747,7 @@ class BlogPostTests(TestCase):
 
     def test_render_blog_body_allows_relative_links(self):
         html = render_blog_body("See the [privacy policy](/privacy/).")
-        self.assertIn('href="/privacy/"', html)
+        self.assertIn('href="https://yourramble.com/privacy/"', html)
         self.assertIn(">privacy policy</a>", html)
 
     def test_blog_form_exposes_seo_fields(self):

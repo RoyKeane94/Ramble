@@ -4,6 +4,7 @@ from django.conf import settings
 from django.http import HttpResponsePermanentRedirect
 
 from .logging import log_web_error
+from .public_urls import public_absolute_url
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,8 @@ class SecurityHeadersMiddleware:
         if permissions_policy:
             response.headers.setdefault("Permissions-Policy", permissions_policy)
         response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
-        response.headers.setdefault("Link", '</llms.txt>; rel="describedby"')
+        llms = public_absolute_url("/llms.txt", request)
+        response.headers.setdefault("Link", f'<{llms}>; rel="describedby"')
         return response
 
 
