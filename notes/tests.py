@@ -124,7 +124,7 @@ class HomePageTests(SimpleTestCase):
         self.assertContains(response, 'lang="en-GB"', html=False)
         self.assertContains(
             response,
-            "Ramble — You had the thought. Say it before it goes.",
+            "Ramble — The easiest way to get it down.",
         )
         self.assertContains(response, 'property="og:title"', html=False)
         self.assertContains(response, 'name="twitter:card"', html=False)

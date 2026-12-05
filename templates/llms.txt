@@ -1,6 +1,6 @@
 {% autoescape off %}# Ramble
 
-> You had the thought. Say it before it goes. Talk your idea through before it disappears. Ramble tidies what you say into words you can read on your phone or laptop. No rewriting. Always your words.
+> The easiest way to get it down. Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.
 
 Last updated: 23 November 2026
 

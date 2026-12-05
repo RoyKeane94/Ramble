@@ -215,7 +215,7 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("text/plain", response["Content-Type"])
         body = response.content.decode()
         self.assertTrue(body.startswith("# Ramble\n"))
-        self.assertIn("> You had the thought. Say it before it goes.", body)
+        self.assertIn("> The easiest way to get it down.", body)
         self.assertIn("## The idea\n\n", body)
         self.assertIn("## Who it's for and common uses\n\n", body)
         self.assertIn("## What this Ramble is not\n\n", body)
