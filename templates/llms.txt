@@ -2,19 +2,19 @@
 
 > The easiest way to get it down. Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.
 
-Last updated: 23 November 2026
+Last updated: 5 December 2026
 
-Ramble ({{ home }}) is made by Tom, UK. It is an iPhone app with a web app. You tap once and talk a thought through, wherever you are, the moment it arrives. Ramble turns what you say into lightly tidied text you can read any time, on your iPhone or on your laptop.
+Ramble ({{ home }}) is made by Tom, UK. It is an iPhone app with a web app. The easiest way to get it down: open it and speak. Ramble takes out the ums and false starts and adds the punctuation. The same words are ready on your phone and your laptop — always yours, never rewritten.
 
 ## The idea
 
 Thoughts arrive at awkward times: on a walk, in the car, straight after a meeting or a conversation. Often there is no page to hand, and by the time there is, the thought has gone or gone flat. Voice memos become recordings nobody plays back. Typing slows the thinking down. AI note tools rewrite you into someone else.
 
-Ramble does one thing: it lets you say it now and read it any time, in your own words.
+Ramble does one thing: it lets you say it when it arrives and read it any time, in your own words.
 
-- Say it now: one button, no prompts. You talk; Ramble listens.
-- Read it any time: your Rambles appear as text, newest first, on your phone and on the web. Search them, star the ones that matter, and group them into albums.
-- Always your words: Ramble adds punctuation and drops fillers, repeats and false starts. It copies every other word through. It does not rewrite, summarise, or generate new wording. A slightly crooked sentence you recognise is the point.
+- Talk: Open it and speak. No sitting down to write, no prompt. Ramble takes out the ums and false starts and adds the punctuation.
+- Keep: The same words on your phone and your laptop, ready when you are. Search them, star the ones that matter, and group them into albums.
+- Read: Always your words, never rewritten. It does not rewrite, summarise, or generate new wording. A slightly crooked sentence you recognise is the point.
 
 ## Who it's for and common uses
 
@@ -52,10 +52,10 @@ To avoid confusion with other products that share the name, this Ramble is not:
 ## FAQ
 
 ### What is Ramble?
-An iPhone app with a web app. You talk a thought through before it disappears, and Ramble turns what you say into lightly tidied text you can read on your phone or laptop. No rewriting. Always your words.
+An iPhone app with a web app. Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop. Always your words, never rewritten.
 
 ### Will it rewrite what I say?
-No. Ramble adds punctuation and drops fillers, repeats and false starts. It copies every other word through. It does not summarise your thoughts, polish them or turn them into something else.
+No. Ramble takes out the ums and false starts and adds the punctuation. It copies every other word through. Always your words, never rewritten.
 
 ### Is Ramble a meeting recorder or transcription service?
 No. Ramble is for your own voice: talking your own ideas through. It does not join calls or record other people's conversations.

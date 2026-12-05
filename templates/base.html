@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F7F5F2">
-  <meta name="description" content="{% block meta_description %}You talk. Ramble keeps a readable version of what you said.{% endblock %}">
+  <meta name="description" content="{% block meta_description %}Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.{% endblock %}">
   <title>{% block title %}Ramble{% endblock %}</title>
   {% load static %}
   {% if PUBLIC_BASE_URL %}<link rel="canonical" href="{{ PUBLIC_BASE_URL }}{{ request.path }}">{% endif %}
@@ -17,21 +17,21 @@
   <meta property="og:site_name" content="Ramble">
   <meta property="og:locale" content="{% block og_locale %}en_GB{% endblock %}">
   <meta property="og:title" content="{% block og_title %}Ramble{% endblock %}">
-  <meta property="og:description" content="{% block og_description %}You talk. Ramble keeps a readable version of what you said.{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.{% endblock %}">
   {% if PUBLIC_BASE_URL %}
   <meta property="og:url" content="{% block og_url %}{{ PUBLIC_BASE_URL }}{{ request.path }}{% endblock %}">
   <meta property="og:image" content="{% block og_image %}{{ PUBLIC_BASE_URL }}{% static 'img/og-image.png' %}{% endblock %}">
-  <meta property="og:image:alt" content="{% block og_image_alt %}Ramble — talk your thoughts into readable notes{% endblock %}">
+  <meta property="og:image:alt" content="{% block og_image_alt %}Ramble — The easiest way to get it down.{% endblock %}">
   <meta name="twitter:url" content="{% block twitter_url %}{{ PUBLIC_BASE_URL }}{{ request.path }}{% endblock %}">
   <meta name="twitter:image" content="{% block twitter_image %}{{ PUBLIC_BASE_URL }}{% static 'img/og-image.png' %}{% endblock %}">
-  <meta name="twitter:image:alt" content="{% block twitter_image_alt %}Ramble — talk your thoughts into readable notes{% endblock %}">
+  <meta name="twitter:image:alt" content="{% block twitter_image_alt %}Ramble — The easiest way to get it down.{% endblock %}">
   {% endif %}
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{% block twitter_title %}Ramble{% endblock %}">
-  <meta name="twitter:description" content="{% block twitter_description %}You talk. Ramble keeps a readable version of what you said.{% endblock %}">
+  <meta name="twitter:description" content="{% block twitter_description %}Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.{% endblock %}">
   {% endblock %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
