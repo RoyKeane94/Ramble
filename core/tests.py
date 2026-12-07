@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import datetime, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -689,6 +690,218 @@ class BlogPostTests(TestCase):
         delete = self.client.post(reverse("notes:blog_delete", args=[post.slug]))
         self.assertEqual(delete.status_code, 302)
         self.assertFalse(BlogPost.objects.filter(pk=post.pk).exists())
+
+    def test_render_blog_body_subheadings_and_bold(self):
+        html = render_blog_body(
+            "Intro with **bold** words.\n## Pricing\nLine one\n\n### Smaller\n**Bold** [link](/privacy/)"
+        )
+        self.assertIn("<p>Intro with <strong>bold</strong> words.</p>", html)
+        self.assertIn("<h2>Pricing</h2>", html)
+        self.assertIn("<p>Line one</p>", html)
+        self.assertIn("<h3>Smaller</h3>", html)
+        self.assertIn("<strong>Bold</strong> <a ", html)
+        self.assertIn('href="https://yourramble.com/privacy/"', html)
+
+    def test_render_blog_body_bold_around_bare_url_does_not_leak_asterisks(self):
+        html = render_blog_body("See **https://example.com/x**.")
+        self.assertIn('href="https://example.com/x"', html)
+        self.assertNotIn("**", html)
+
+    def test_render_blog_body_single_hash_and_html_are_escaped(self):
+        self.assertEqual(render_blog_body("# Not a subheading"), "<p># Not a subheading</p>")
+        html = render_blog_body("## <script>x</script>")
+        self.assertIn("<h2>&lt;script&gt;x&lt;/script&gt;</h2>", html)
+        self.assertNotIn("<script>", html)
+
+    def test_published_post_has_blog_posting_json_ld_and_byline(self):
+        self.published.byline = "Tom Barratt"
+        self.published.save()
+        page = self.client.get(reverse("notes:blog_detail", args=["hello-ramble"]))
+        self.assertContains(page, "By Tom Barratt")
+        match = re.search(
+            r'<script type="application/ld\+json">(.*?)</script>',
+            page.content.decode(),
+            re.S,
+        )
+        self.assertIsNotNone(match)
+        data = json.loads(match.group(1))
+        self.assertEqual(data["@type"], "BlogPosting")
+        self.assertEqual(data["headline"], "Hello Ramble")
+        self.assertEqual(data["author"], {"@type": "Person", "name": "Tom Barratt"})
+        self.assertEqual(data["publisher"]["name"], "Ramble")
+        self.assertEqual(data["inLanguage"], "en-GB")
+        self.assertIn("datePublished", data)
+        self.assertIn("dateModified", data)
+        self.assertTrue(data["url"].endswith("/hello-ramble/"))
+
+    def test_byline_defaults_to_ramble_and_json_ld_uses_publisher_as_author(self):
+        page = self.client.get(reverse("notes:blog_detail", args=["hello-ramble"]))
+        self.assertContains(page, "By Ramble")
+        match = re.search(
+            r'<script type="application/ld\+json">(.*?)</script>',
+            page.content.decode(),
+            re.S,
+        )
+        data = json.loads(match.group(1))
+        self.assertEqual(data["author"]["@type"], "Organization")
+        self.assertEqual(data["author"]["name"], "Ramble")
+
+    def test_json_ld_cannot_break_out_of_script_tag(self):
+        self.published.title = "</script><script>alert(1)</script>"
+        self.published.heading = ""
+        self.published.slug = "breakout"
+        self.published.save()
+        page = self.client.get(reverse("notes:blog_detail", args=["breakout"])).content.decode()
+        self.assertNotIn("<script>alert(1)</script>", page)
+        match = re.search(
+            r'<script type="application/ld\+json">(.*?)</script>', page, re.S
+        )
+        data = json.loads(match.group(1))
+        self.assertEqual(data["headline"], "</script><script>alert(1)</script>")
+
+    def test_draft_page_has_no_json_ld(self):
+        self.client.force_login(self.superuser)
+        page = self.client.get(reverse("notes:blog_detail", args=["secret-draft"]))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "application/ld+json")
+
+    def test_meta_description_from_long_excerpt_is_capped(self):
+        post = BlogPost.objects.create(
+            title="Long excerpt",
+            slug="long-excerpt",
+            excerpt=("word " * 80).strip(),
+            body="Body.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+        description = post.seo_description
+        self.assertLessEqual(len(description), 155)
+        self.assertTrue(description.endswith("…"))
+        self.assertFalse(description.endswith(" …"))
+
+    def test_llms_txt_lists_main_blog_posts(self):
+        llms = self.client.get("/llms.txt").content.decode()
+        self.assertRegex(llms, r"- \[Hello Ramble\]\([^)]*/hello-ramble/\)")
+        self.assertNotIn("secret-draft", llms)
+
+    def test_render_blog_body_bullets_and_numbered_lists(self):
+        html = render_blog_body(
+            "Intro\n- one\n- **two**\n\n1. first\n2. second\n\n3. third\n\nPrice - £9.99"
+        )
+        self.assertIn("<p>Intro</p>", html)
+        self.assertIn("<ul><li>one</li><li><strong>two</strong></li></ul>", html)
+        self.assertIn("<ol><li>first</li><li>second</li></ol>", html)
+        self.assertIn('<ol start="3"><li>third</li></ol>', html)
+        self.assertIn("<p>Price - £9.99</p>", html)
+
+    def test_render_blog_body_faq_items(self):
+        html = render_blog_body(
+            "## FAQ\nQ: How much is it?\nA: £9.99 a month.\nCancel any time.\n\n"
+            "Q: Is there a trial?\nA: 7 days."
+        )
+        self.assertIn("<h2>FAQ</h2>", html)
+        self.assertIn(
+            '<div class="blog-faq"><h3>How much is it?</h3>'
+            "<p>£9.99 a month.<br>Cancel any time.</p></div>",
+            html,
+        )
+        self.assertIn(
+            '<div class="blog-faq"><h3>Is there a trial?</h3><p>7 days.</p></div>',
+            html,
+        )
+        self.assertNotIn("Q:", html)
+        self.assertNotIn("A:", html)
+
+    def test_faq_post_gets_faqpage_json_ld_with_answered_items_only(self):
+        self.published.body = (
+            "Intro.\n\nQ: How much is Ramble?\nA: £9.99 a month.\n\n"
+            "Q: Is there a free trial?\nA: Yes, 7 days.\n\n"
+            "Q: Unanswered question?"
+        )
+        self.published.save()
+        page = self.client.get(reverse("notes:blog_detail", args=["hello-ramble"])).content.decode()
+        blocks = [
+            json.loads(block)
+            for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)
+        ]
+        self.assertEqual([block["@type"] for block in blocks], ["BlogPosting", "FAQPage"])
+        questions = blocks[1]["mainEntity"]
+        self.assertEqual(
+            [question["name"] for question in questions],
+            ["How much is Ramble?", "Is there a free trial?"],
+        )
+        self.assertEqual(questions[0]["acceptedAnswer"]["text"], "£9.99 a month.")
+
+    def test_save_draft_from_editor_stays_unpublished_and_keeps_editing(self):
+        self.client.force_login(self.superuser)
+        editor = self.client.get(reverse("notes:blog_create"))
+        self.assertContains(editor, "Save draft")
+
+        # Draft saves even if "Published" is ticked and the body is still empty.
+        response = self.client.post(
+            reverse("notes:blog_create"),
+            {
+                "title": "Work in progress",
+                "slug": "",
+                "section": "",
+                "body": "",
+                "is_published": "on",
+                "save_draft": "1",
+            },
+        )
+        post = BlogPost.objects.get(slug="work-in-progress")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], post.get_edit_url())
+        self.assertFalse(post.is_published)
+        self.assertIsNone(post.published_at)
+        self.assertEqual(post.author, self.superuser)
+        self.assertEqual(self.client.get("/work-in-progress/").status_code, 200)
+        self.client.logout()
+        self.assertEqual(self.client.get("/work-in-progress/").status_code, 404)
+
+        # Saving again as a draft updates in place; a normal save still needs a body.
+        self.client.force_login(self.superuser)
+        again = self.client.post(
+            post.get_edit_url(),
+            {
+                "title": "Work in progress",
+                "slug": post.slug,
+                "section": "",
+                "body": "Now with words.",
+                "save_draft": "1",
+            },
+        )
+        self.assertEqual(again["Location"], post.get_edit_url())
+        post.refresh_from_db()
+        self.assertEqual(post.body, "Now with words.")
+        self.assertFalse(post.is_published)
+
+        post.body = ""
+        post.save()
+        rejected = self.client.post(
+            post.get_edit_url(),
+            {"title": "Work in progress", "slug": post.slug, "section": "", "body": ""},
+        )
+        self.assertEqual(rejected.status_code, 200)
+
+    def test_save_draft_never_unpublishes_a_live_post(self):
+        self.client.force_login(self.superuser)
+        editor = self.client.get(self.published.get_edit_url())
+        self.assertNotContains(editor, "Save draft")
+        response = self.client.post(
+            self.published.get_edit_url(),
+            {
+                "title": "Hello Ramble",
+                "slug": "hello-ramble",
+                "section": "",
+                "body": "Edited.",
+                "is_published": "on",
+                "save_draft": "1",
+            },
+        )
+        self.assertEqual(response["Location"], self.published.get_absolute_url())
+        self.published.refresh_from_db()
+        self.assertTrue(self.published.is_published)
 
     def test_sitemap_includes_published_posts(self):
         response = self.client.get("/sitemap.xml")

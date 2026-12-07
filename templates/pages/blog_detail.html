@@ -19,6 +19,9 @@
 {% if post.updated_at %}
 <meta property="article:modified_time" content="{{ post.updated_at|date:'c' }}">
 {% endif %}
+{% for block in post|blog_jsonld %}
+<script type="application/ld+json">{{ block }}</script>
+{% endfor %}
 {% endblock %}
 {% block body_class %}is-landing-page{% endblock %}
 {% block body_attrs %} data-app-page="blog"{% endblock %}
@@ -40,10 +43,11 @@
       {% endif %}
       <h1 class="page-title">{{ post.display_heading }}</h1>
       <p class="legal-updated">
+        By {{ post.byline_display }}
         {% if post.published_at %}
-        <time datetime="{{ post.published_at|date:'c' }}">{{ post.published_at|date:"j F Y" }}</time>
+        · <time datetime="{{ post.published_at|date:'c' }}">{{ post.published_at|date:"j F Y" }}</time>
         {% else %}
-        Not published
+        · Not published
         {% endif %}
         {% if user.is_superuser %}
         · <a class="text-link" href="{{ post.get_edit_url }}">Edit</a>

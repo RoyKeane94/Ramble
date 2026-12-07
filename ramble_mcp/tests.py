@@ -515,6 +515,114 @@ class McpTests(TestCase):
         self.assertTrue(deleted["deleted"])
         self.assertFalse(CrmContact.objects.filter(pk=contact_id).exists())
 
+    def test_blog_draft_tools_require_superuser_on_grok_mcp(self):
+        from core.models import BlogPost
+
+        names = [tool["name"] for tool in self.rpc("tools/list").json()["result"]["tools"]]
+        self.assertNotIn("create_blog_draft", names)
+        self.assertTrue(self.call("create_blog_draft", {"title": "Nope"})["isError"])
+        grok_regular = [
+            tool["name"]
+            for tool in self.rpc("tools/list", path="/mcp/grok").json()["result"]["tools"]
+        ]
+        self.assertNotIn("create_blog_draft", grok_regular)
+        self.assertTrue(
+            self.call("create_blog_draft", {"title": "Nope"}, path="/mcp/grok")["isError"]
+        )
+
+        admin = User.objects.create_superuser("blog-admin@example.com", "password12")
+        token = admin.issue_mcp_token()
+        claude_admin = [
+            tool["name"]
+            for tool in self.rpc("tools/list", token=token).json()["result"]["tools"]
+        ]
+        self.assertNotIn("create_blog_draft", claude_admin)
+        names = [
+            tool["name"]
+            for tool in self.rpc("tools/list", token=token, path="/mcp/grok").json()[
+                "result"
+            ]["tools"]
+        ]
+        for name in (
+            "list_blog_drafts",
+            "get_blog_draft",
+            "create_blog_draft",
+            "update_blog_draft",
+        ):
+            self.assertIn(name, names)
+        # No tool can publish or delete.
+        self.assertNotIn("publish_blog_post", names)
+        self.assertNotIn("delete_blog_draft", names)
+
+        def grok(name, arguments):
+            return self.call(name, arguments, token=token, path="/mcp/grok")
+
+        created = grok(
+            "create_blog_draft",
+            {
+                "title": "Voice notes for celebrants",
+                "byline": "Tom Barratt",
+                "body": "First paragraph.\n\nSecond paragraph.",
+                "meta_description": "How celebrants capture ideas.",
+                "seo_notes": "target: celebrant voice notes",
+            },
+        )["structuredContent"]
+        self.assertEqual(created["status"], "draft")
+        self.assertEqual(created["slug"], "voice-notes-for-celebrants")
+        self.assertIn("/voice-notes-for-celebrants/", created["preview_url"])
+        post = BlogPost.objects.get(slug="voice-notes-for-celebrants")
+        self.assertFalse(post.is_published)
+        self.assertIsNone(post.published_at)
+        self.assertEqual(post.author, admin)
+
+        # Can't be tricked into publishing, and bad input is a tool error.
+        sneaky = grok(
+            "create_blog_draft",
+            {"title": "Sneaky", "body": "x", "is_published": True},
+        )["structuredContent"]
+        self.assertEqual(sneaky["status"], "draft")
+        self.assertTrue(grok("create_blog_draft", {"title": ""})["isError"])
+        self.assertTrue(
+            grok("create_blog_draft", {"title": "Dupe", "slug": "sneaky"})["isError"]
+        )
+        self.assertTrue(
+            grok("create_blog_draft", {"title": "Bad", "section": "nope"})["isError"]
+        )
+
+        updated = grok(
+            "update_blog_draft",
+            {
+                "slug": "voice-notes-for-celebrants",
+                "body": "Rewritten body.",
+                "section": "celebrants",
+            },
+        )["structuredContent"]
+        self.assertEqual(updated["body"], "Rewritten body.")
+        self.assertEqual(updated["section"], "celebrants")
+        self.assertEqual(updated["title"], "Voice notes for celebrants")
+        self.assertEqual(updated["byline"], "Tom Barratt")
+        self.assertEqual(updated["meta_description"], "How celebrants capture ideas.")
+        self.assertFalse(BlogPost.objects.get(pk=post.pk).is_published)
+
+        listed = grok("list_blog_drafts", {"query": "celebrants"})["structuredContent"]
+        self.assertEqual(listed["count"], 1)
+        self.assertNotIn("body", listed["drafts"][0])
+        fetched = grok("get_blog_draft", {"post_id": post.pk})["structuredContent"]
+        self.assertEqual(fetched["body"], "Rewritten body.")
+
+        live = BlogPost.objects.create(
+            title="Live",
+            slug="live",
+            body="Public.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+        self.assertTrue(grok("update_blog_draft", {"slug": "live", "body": "Hacked"})["isError"])
+        self.assertTrue(grok("get_blog_draft", {"slug": "live"})["isError"])
+        live.refresh_from_db()
+        self.assertEqual(live.body, "Public.")
+        self.assertEqual(grok("list_blog_drafts", {})["structuredContent"]["count"], 2)
+
     def test_grok_mcp_rejects_oauth_token(self):
         from ramble_mcp.models import OAuthAccessToken, OAuthClient, hash_secret
 

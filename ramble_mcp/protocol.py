@@ -3,6 +3,7 @@ import logging
 from .tools import (
     ToolError,
     as_tool_result,
+    blog_allowed,
     call_tool,
     crm_allowed,
     tool_definitions,
@@ -38,6 +39,16 @@ CRM_INSTRUCTIONS = (
     "(outreach_email_subject/body/status: draft or approved; tracking_url is auto-embedded; "
     "outreach_email_opened after 3s on the tracking link). "
     "Page list_crm_contacts with offset/limit; use follow_up_due_by for the daily due list."
+)
+BLOG_INSTRUCTIONS = (
+    " You can write blog drafts for the Ramble site: "
+    "list_blog_drafts, get_blog_draft, create_blog_draft, update_blog_draft (superuser only). "
+    "Everything you save is an unpublished draft; the user reviews and publishes it in the web editor. "
+    "You cannot publish or delete posts. Bodies use blank lines between paragraphs, "
+    "'## Subheading' / '### Smaller subheading' lines, '- ' bullets, '1. ' numbered lists, "
+    "'Q: question' / 'A: answer' FAQ items, **bold**, and [label](url) links, with no HTML. "
+    "Put the direct answer to the search question in the first paragraph, use a Q&A section for "
+    "common questions, and set a meta_description of about 150 characters (max 155)."
 )
 
 
@@ -118,6 +129,8 @@ def _dispatch(user, method, params, auth_method="oauth", surface="claude"):
             instructions += WEBHOOK_INSTRUCTIONS
         if crm_allowed(user, auth_method=auth_method, surface=surface):
             instructions += CRM_INSTRUCTIONS
+        if blog_allowed(user, auth_method=auth_method, surface=surface):
+            instructions += BLOG_INSTRUCTIONS
         return {
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": False}},

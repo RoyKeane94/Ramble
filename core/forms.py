@@ -73,6 +73,7 @@ class BlogPostForm(forms.ModelForm):
         fields = (
             "title",
             "heading",
+            "byline",
             "slug",
             "section",
             "excerpt",
@@ -86,6 +87,7 @@ class BlogPostForm(forms.ModelForm):
             "meta_description": "Meta description",
             "seo_notes": "SEO notes (private)",
             "heading": "H1",
+            "byline": "Byline",
             "section": "Section",
             "excerpt": "Index excerpt",
         }
@@ -98,6 +100,9 @@ class BlogPostForm(forms.ModelForm):
                     **BLOG_FIELD_ATTRS,
                     "placeholder": "H1 on the page (defaults to title)",
                 }
+            ),
+            "byline": forms.TextInput(
+                attrs={**BLOG_FIELD_ATTRS, "placeholder": "Ramble (leave blank)"}
             ),
             "slug": forms.TextInput(
                 attrs={
@@ -138,7 +143,11 @@ class BlogPostForm(forms.ModelForm):
                     **BLOG_FIELD_ATTRS,
                     "placeholder": (
                         "Write the post. Separate paragraphs with a blank line.\n"
-                        "Links: [Ramble](https://yourramble.com) or paste a URL."
+                        "## Subheading (or ### for a smaller one)\n"
+                        "- Bullet points, or 1. 2. 3. for numbered lists\n"
+                        "Q: A question readers ask\n"
+                        "A: The direct answer.\n"
+                        "**Bold** text, and links: [Ramble](https://yourramble.com) or paste a URL."
                     ),
                     "rows": 18,
                 }
@@ -146,8 +155,10 @@ class BlogPostForm(forms.ModelForm):
             "is_published": forms.CheckboxInput(attrs={"class": "blog-checkbox"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, as_draft=False, **kwargs):
+        """``as_draft`` saves the post unpublished and lets the body be empty."""
         super().__init__(*args, **kwargs)
+        self.as_draft = as_draft
         self.fields["slug"].required = False
         self.fields["heading"].required = False
         self.fields["excerpt"].required = False
@@ -155,6 +166,8 @@ class BlogPostForm(forms.ModelForm):
         self.fields["seo_notes"].required = False
         self.fields["is_published"].required = False
         self.fields["section"].required = False
+        if as_draft:
+            self.fields["body"].required = False
 
     def clean_title(self):
         title = (self.cleaned_data.get("title") or "").strip()
@@ -164,6 +177,9 @@ class BlogPostForm(forms.ModelForm):
 
     def clean_heading(self):
         return (self.cleaned_data.get("heading") or "").strip()
+
+    def clean_byline(self):
+        return (self.cleaned_data.get("byline") or "").strip()
 
     def clean_excerpt(self):
         return (self.cleaned_data.get("excerpt") or "").strip()
@@ -176,9 +192,14 @@ class BlogPostForm(forms.ModelForm):
 
     def clean_body(self):
         body = (self.cleaned_data.get("body") or "").strip()
-        if not body:
+        if not body and not self.as_draft:
             raise forms.ValidationError("Add some body text.")
         return body
+
+    def clean_is_published(self):
+        if self.as_draft:
+            return False
+        return bool(self.cleaned_data.get("is_published"))
 
     def clean_section(self):
         return self.cleaned_data.get("section") or BlogPost.Section.BLOG

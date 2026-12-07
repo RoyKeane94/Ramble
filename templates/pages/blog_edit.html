@@ -15,6 +15,10 @@
     <p class="legal-lede blog-lede">Title, H1, meta description, section, and SEO notes all live here. Open Graph / Twitter reuse the title and meta description automatically.</p>
   </header>
 
+  {% for message in messages %}
+  <p class="support-ok" role="status">{{ message }}</p>
+  {% endfor %}
+
   <form
     method="post"
     action="{% if editing %}{{ editing.get_edit_url }}{% else %}{% url 'notes:blog_create' %}{% endif %}"
@@ -61,6 +65,9 @@
       <a class="btn btn-ghost" href="{{ editing.get_absolute_url }}">Cancel</a>
       {% else %}
       <a class="btn btn-ghost" href="{% url 'notes:blog' %}">Cancel</a>
+      {% endif %}
+      {% if not editing or not editing.is_published %}
+      <button type="submit" class="btn btn-ghost" name="save_draft" value="1" formnovalidate>Save draft</button>
       {% endif %}
       <button type="submit" class="btn btn-primary">
         {% if editing %}Save post{% else %}Create post{% endif %}

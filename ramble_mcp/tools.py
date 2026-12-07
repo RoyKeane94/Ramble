@@ -9,6 +9,9 @@ from django.utils.dateparse import parse_date, parse_datetime
 
 from accounts.forms import CrmContactForm
 from accounts.models import CrmContact
+from core.forms import BlogPostForm
+from core.models import BlogPost
+from core.public_urls import public_absolute_url
 from notes.models import Album, Note
 from notes.search import text_search_q
 
@@ -53,6 +56,26 @@ CRM_TOOL_NAMES = frozenset(
         "create_crm_contact",
         "update_crm_contact",
         "delete_crm_contact",
+    }
+)
+BLOG_FIELDS = (
+    "title",
+    "heading",
+    "byline",
+    "slug",
+    "section",
+    "excerpt",
+    "meta_description",
+    "seo_notes",
+    "body",
+)
+BLOG_SECTION_VALUES = {value for value, _label in BlogPost.Section.choices}
+BLOG_TOOL_NAMES = frozenset(
+    {
+        "list_blog_drafts",
+        "get_blog_draft",
+        "create_blog_draft",
+        "update_blog_draft",
     }
 )
 WEBHOOK_TOOL_NAMES = frozenset(
@@ -192,6 +215,115 @@ def crm_allowed(user, auth_method="oauth", surface="claude"):
         and auth_method == "mcp_token"
         and surface == "grok"
     )
+
+
+def blog_allowed(user, auth_method="oauth", surface="claude"):
+    """Blog drafting is superuser-only on the Grok Bot MCP token path."""
+    return crm_allowed(user, auth_method=auth_method, surface=surface)
+
+
+def list_blog_drafts(user, query="", section=None):
+    """List unpublished blog drafts, most recently edited first."""
+    del user  # access checked by call_tool
+    posts = BlogPost.objects.filter(is_published=False).order_by("-updated_at")
+    if section is not None and section != "":
+        posts = posts.filter(section=_blog_section(section))
+    q = (query or "").strip()
+    if q:
+        from django.db.models import Q
+
+        posts = posts.filter(
+            Q(title__icontains=q)
+            | Q(heading__icontains=q)
+            | Q(slug__icontains=q)
+            | Q(body__icontains=q)
+        )
+    rows = list(posts[:CRM_MAX_LIMIT])
+    return {
+        "count": len(rows),
+        "drafts": [_serialize_blog_post(post, include_body=False) for post in rows],
+    }
+
+
+def get_blog_draft(user, slug="", post_id=None):
+    """Get one blog draft with its full body."""
+    del user
+    return _serialize_blog_post(_get_blog_draft(slug, post_id))
+
+
+def create_blog_draft(
+    user,
+    title="",
+    body="",
+    heading="",
+    byline="",
+    slug="",
+    section="",
+    excerpt="",
+    meta_description="",
+    seo_notes="",
+):
+    """Create a blog post as an unpublished draft. It can never be published over MCP."""
+    form = BlogPostForm(
+        {
+            "title": title or "",
+            "body": body or "",
+            "heading": heading or "",
+            "byline": byline or "",
+            "slug": slug or "",
+            "section": _blog_section(section),
+            "excerpt": excerpt or "",
+            "meta_description": meta_description or "",
+            "seo_notes": seo_notes or "",
+        },
+        as_draft=True,
+    )
+    if not form.is_valid():
+        raise ToolError(_blog_form_error(form))
+    post = form.save(commit=False)
+    post.author = user
+    post.is_published = False
+    post.published_at = None
+    post.save()
+    return _serialize_blog_post(post)
+
+
+def update_blog_draft(
+    user,
+    slug="",
+    post_id=None,
+    title=None,
+    body=None,
+    heading=None,
+    byline=None,
+    section=None,
+    excerpt=None,
+    meta_description=None,
+    seo_notes=None,
+    new_slug=None,
+):
+    """Update an existing draft. Omit a field to leave it unchanged."""
+    del user
+    post = _get_blog_draft(slug, post_id)
+    data = {field: getattr(post, field) for field in BLOG_FIELDS}
+    updates = {
+        "title": title,
+        "body": body,
+        "heading": heading,
+        "byline": byline,
+        "section": _blog_section(section) if section is not None else None,
+        "excerpt": excerpt,
+        "meta_description": meta_description,
+        "seo_notes": seo_notes,
+        "slug": new_slug,
+    }
+    for key, value in updates.items():
+        if value is not None:
+            data[key] = value
+    form = BlogPostForm(data, instance=post, as_draft=True)
+    if not form.is_valid():
+        raise ToolError(_blog_form_error(form))
+    return _serialize_blog_post(form.save())
 
 
 def list_crm_contacts(
@@ -509,6 +641,10 @@ def call_tool(user, name, arguments, auth_method="oauth", surface="claude"):
         "create_crm_contact": create_crm_contact,
         "update_crm_contact": update_crm_contact,
         "delete_crm_contact": delete_crm_contact,
+        "list_blog_drafts": list_blog_drafts,
+        "get_blog_draft": get_blog_draft,
+        "create_blog_draft": create_blog_draft,
+        "update_blog_draft": update_blog_draft,
     }
     handler = handlers.get(name)
     if handler is None:
@@ -522,6 +658,12 @@ def call_tool(user, name, arguments, auth_method="oauth", surface="claude"):
     ):
         raise ToolError(
             "CRM tools are only available to superusers via the Grok Bot MCP token at /mcp/grok."
+        )
+    if name in BLOG_TOOL_NAMES and not blog_allowed(
+        user, auth_method=auth_method, surface=surface
+    ):
+        raise ToolError(
+            "Blog draft tools are only available to superusers via the Grok Bot MCP token at /mcp/grok."
         )
     return handler(user, **_kwargs_for(handler, args))
 
@@ -678,7 +820,129 @@ def tool_definitions(user=None, auth_method="oauth", surface="claude"):
         tools.extend(_webhook_tool_definitions())
     if crm_allowed(user, auth_method=auth_method, surface=surface):
         tools.extend(_crm_tool_definitions())
+    if blog_allowed(user, auth_method=auth_method, surface=surface):
+        tools.extend(_blog_tool_definitions())
     return tools
+
+
+def _blog_tool_definitions():
+    section_enum = sorted(BLOG_SECTION_VALUES)
+    section_desc = (
+        "Section: empty string for the main Blog (published at /slug/), "
+        "or 'celebrants' (published at /celebrants/slug/)."
+    )
+    id_props = {
+        "slug": {"type": "string", "description": "The draft's URL slug."},
+        "post_id": {"type": "integer", "description": "The draft's id."},
+    }
+    content_props = {
+        "title": {
+            "type": "string",
+            "description": "Browser tab / Open Graph title (the site appends · Ramble).",
+        },
+        "heading": {
+            "type": "string",
+            "description": "H1 on the page. Leave blank to use the title.",
+        },
+        "byline": {
+            "type": "string",
+            "description": "Author name shown as 'By …'. Leave blank for 'Ramble'.",
+        },
+        "section": {"type": "string", "description": section_desc, "enum": section_enum},
+        "excerpt": {"type": "string", "description": "Short summary for the index listing."},
+        "meta_description": {
+            "type": "string",
+            "description": "Meta / Open Graph description. Aim for ~150 characters, max 155.",
+        },
+        "seo_notes": {
+            "type": "string",
+            "description": "Private research notes (target phrases etc). Never shown publicly.",
+        },
+        "body": {
+            "type": "string",
+            "description": (
+                "Plain text with markdown-style formatting only. Separate paragraphs with a blank line. "
+                "Start a line with '## ' for a subheading or '### ' for a smaller one. "
+                "Use **double asterisks** for bold. Bullet lists: lines starting '- '. "
+                "Numbered lists: lines starting '1. ', '2. '. "
+                "FAQ items: a line 'Q: question' followed by an 'A: answer' line (add a blank line between items). "
+                "Links: [label](https://…) or paste a full URL. "
+                "Do not use HTML or a single '#' heading (the H1 comes from heading/title)."
+            ),
+        },
+    }
+    return [
+        {
+            "name": "list_blog_drafts",
+            "description": (
+                "List unpublished blog drafts (most recently edited first), without bodies. "
+                "Optional query matches title, heading, slug and body."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Optional search text."},
+                    "section": {
+                        "type": "string",
+                        "description": "Filter to one section.",
+                        "enum": section_enum,
+                    },
+                },
+            },
+            "annotations": {"readOnlyHint": True, "idempotentHint": True},
+        },
+        {
+            "name": "get_blog_draft",
+            "description": "Get one blog draft with its full body, by slug or post_id.",
+            "inputSchema": {"type": "object", "properties": id_props},
+            "annotations": {"readOnlyHint": True, "idempotentHint": True},
+        },
+        {
+            "name": "create_blog_draft",
+            "description": (
+                "Save a new blog post as a DRAFT. Drafts are not public; the user reviews and "
+                "publishes them in the Ramble web editor. Publishing is not possible over MCP. "
+                "Requires a title. The slug is derived from the title if omitted."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    **content_props,
+                    "slug": {
+                        "type": "string",
+                        "description": "URL slug. Auto-derived from the title if omitted.",
+                    },
+                },
+                "required": ["title"],
+            },
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": False,
+                "destructiveHint": False,
+            },
+        },
+        {
+            "name": "update_blog_draft",
+            "description": (
+                "Update an existing blog DRAFT, identified by slug or post_id. Pass only the "
+                "fields to change; pass an empty string to clear an optional field. "
+                "Published posts cannot be edited over MCP."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    **id_props,
+                    **content_props,
+                    "new_slug": {"type": "string", "description": "Rename the draft's slug."},
+                },
+            },
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": True,
+                "destructiveHint": False,
+            },
+        },
+    ]
 
 
 def _webhook_tool_definitions():
@@ -1224,6 +1488,72 @@ def _serialize_crm_contact(contact):
         "created_at": _iso(contact.created_at),
         "updated_at": _iso(contact.updated_at),
     }
+
+
+def _blog_section(value):
+    section = str(value or "").strip().lower()
+    if section not in BLOG_SECTION_VALUES:
+        raise ToolError(
+            "section must be one of: "
+            + ", ".join(repr(v) for v in sorted(BLOG_SECTION_VALUES))
+            + " (empty string is the main Blog)."
+        )
+    return section
+
+
+def _get_blog_draft(slug="", post_id=None):
+    slug = (slug or "").strip()
+    if post_id not in (None, ""):
+        try:
+            pk = int(post_id)
+        except (TypeError, ValueError) as exc:
+            raise ToolError("post_id must be an integer.") from exc
+        post = BlogPost.objects.filter(pk=pk).first()
+        if post is None:
+            raise ToolError(f"No blog post with id {pk}.")
+    elif slug:
+        post = BlogPost.objects.filter(slug=slug).first()
+        if post is None:
+            raise ToolError(f"No blog post with slug {slug!r}.")
+    else:
+        raise ToolError("Pass slug or post_id.")
+    if post.is_published:
+        raise ToolError(
+            f"{post.slug!r} is published. Only drafts can be read or changed over MCP."
+        )
+    return post
+
+
+def _serialize_blog_post(post, include_body=True):
+    data = {
+        "id": post.id,
+        "status": "published" if post.is_published else "draft",
+        "title": post.title,
+        "heading": post.heading,
+        "byline": post.byline,
+        "slug": post.slug,
+        "section": post.section,
+        "section_label": post.get_section_display(),
+        "excerpt": post.excerpt,
+        "meta_description": post.meta_description,
+        "seo_notes": post.seo_notes,
+        "word_count": len(post.body.split()),
+        "preview_url": public_absolute_url(post.get_absolute_url()),
+        "edit_url": public_absolute_url(post.get_edit_url()),
+        "created_at": _iso(post.created_at),
+        "updated_at": _iso(post.updated_at),
+    }
+    if include_body:
+        data["body"] = post.body
+    return data
+
+
+def _blog_form_error(form):
+    parts = []
+    for field, errors in form.errors.items():
+        label = "post" if field == "__all__" else field
+        parts.append(f"{label}: {'; '.join(errors)}")
+    return "; ".join(parts) or "Invalid blog draft."
 
 
 def _crm_form_error(form):

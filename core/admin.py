@@ -26,6 +26,7 @@ class BlogPostAdmin(admin.ModelAdmin):
                 "fields": (
                     "title",
                     "heading",
+                    "byline",
                     "slug",
                     "section",
                     "excerpt",

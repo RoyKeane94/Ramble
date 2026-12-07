@@ -134,6 +134,18 @@ class SupportRequest(models.Model):
         return f"{self.email} — {self.get_topic_display()}"
 
 
+META_DESCRIPTION_MAX = 155
+
+
+def truncate_meta(text, limit=META_DESCRIPTION_MAX):
+    """Collapse whitespace and cut at a word boundary with an ellipsis if over limit."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-—")
+    return cut + "…"
+
+
 class BlogPost(models.Model):
     """Public article; only superusers can create or edit."""
 
@@ -143,13 +155,19 @@ class BlogPost(models.Model):
 
     title = models.CharField(
         max_length=200,
-        help_text="Browser tab / Open Graph title (with · Ramble).",
+        help_text="Page title. The browser tab adds “ · Ramble” automatically.",
     )
     heading = models.CharField(
         max_length=200,
         blank=True,
         default="",
         help_text="H1 on the page. Leave blank to use the title.",
+    )
+    byline = models.CharField(
+        max_length=80,
+        blank=True,
+        default="",
+        help_text="Shown as “By …” under the H1 and in the structured data. Leave blank for “Ramble”.",
     )
     slug = models.SlugField(
         max_length=220,
@@ -182,7 +200,9 @@ class BlogPost(models.Model):
     )
     body = models.TextField(
         help_text=(
-            "Plain text. Separate paragraphs with a blank line. "
+            "Separate paragraphs with a blank line. ## for a subheading, ### for a smaller one. "
+            "**Double asterisks** for bold. Bullets start with “- ”; numbered lists with “1. ”. "
+            "FAQ: a line “Q: question” then “A: answer”. "
             "Links: [label](https://…) or paste a full URL."
         ),
     )
@@ -209,10 +229,14 @@ class BlogPost(models.Model):
         return (self.heading or self.title).strip()
 
     @property
+    def byline_display(self):
+        return self.byline.strip() or "Ramble"
+
+    @property
     def seo_description(self):
         text = (self.meta_description or self.excerpt or "").strip()
         if text:
-            return text
+            return truncate_meta(text)
         return f"{self.title} — Ramble"
 
     def get_absolute_url(self):

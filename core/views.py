@@ -221,21 +221,26 @@ def sitemap_xml(request):
 
 def llms_txt(request):
     """LLM-oriented site map following https://llmstxt.org/"""
-    celebrants_posts = [
-        {
-            "heading": post.display_heading,
-            "url": public_absolute_url(post.get_absolute_url(), request),
-            "description": post.seo_description,
-        }
-        for post in BlogPost.objects.filter(
-            is_published=True,
-            section=BlogPost.Section.CELEBRANTS,
-        ).exclude(published_at=None)
-    ]
+    def _post_entries(section):
+        return [
+            {
+                "heading": post.display_heading,
+                "url": public_absolute_url(post.get_absolute_url(), request),
+                "description": post.seo_description,
+            }
+            for post in BlogPost.objects.filter(
+                is_published=True,
+                section=section,
+            ).exclude(published_at=None)
+        ]
+
+    blog_posts = _post_entries(BlogPost.Section.BLOG)
+    celebrants_posts = _post_entries(BlogPost.Section.CELEBRANTS)
     return render(
         request,
         "llms.txt",
         {
+            "blog_posts": blog_posts,
             "home": public_absolute_url("/", request),
             "privacy": public_absolute_url("/privacy/", request),
             "terms": public_absolute_url("/terms/", request),
@@ -359,6 +364,10 @@ def celebrants_detail(request, slug):
     return _article_detail(request, slug, section=BlogPost.Section.CELEBRANTS)
 
 
+def _is_draft_save(request):
+    return request.POST.get("save_draft") == "1"
+
+
 @login_required
 def blog_create(request):
     _require_superuser(request)
@@ -368,11 +377,15 @@ def blog_create(request):
         initial["section"] = default_section
     form = BlogPostForm(initial=initial)
     if request.method == "POST":
-        form = BlogPostForm(request.POST)
+        as_draft = _is_draft_save(request)
+        form = BlogPostForm(request.POST, as_draft=as_draft)
         if form.is_valid():
             post = form.save(commit=False)
             post.author = request.user
             post.save()
+            if as_draft:
+                messages.success(request, "Draft saved.")
+                return redirect(post.get_edit_url())
             messages.success(request, "Post saved.")
             return redirect(post.get_absolute_url())
     return render(
@@ -391,9 +404,14 @@ def _article_edit(request, slug, *, section):
     post = get_object_or_404(BlogPost, slug=slug, section=section)
     form = BlogPostForm(instance=post)
     if request.method == "POST":
-        form = BlogPostForm(request.POST, instance=post)
+        # Saving as a draft never unpublishes a live post.
+        as_draft = _is_draft_save(request) and not post.is_published
+        form = BlogPostForm(request.POST, instance=post, as_draft=as_draft)
         if form.is_valid():
             post = form.save()
+            if as_draft:
+                messages.success(request, "Draft saved.")
+                return redirect(post.get_edit_url())
             messages.success(request, "Post updated.")
             return redirect(post.get_absolute_url())
     return render(
