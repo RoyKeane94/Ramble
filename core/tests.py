@@ -342,8 +342,23 @@ class TrafficRecordingTests(TestCase):
         _traffic_hit(self.client, path="/notes/")
         _traffic_hit(self.client, path="/kpi/")
         _traffic_hit(self.client, path="/roll/")
+        _traffic_hit(self.client, path="/login/")
         _traffic_hit(self.client, path="/hello-ramble/edit/")
         self.assertEqual(TrafficHit.objects.count(), 0)
+
+    def test_loopback_ipv4_and_ipv6_share_a_visitor(self):
+        ua = "Mozilla/5.0 RambleLoopback"
+        _traffic_hit(self.client, path="/", user_agent=ua, REMOTE_ADDR="127.0.0.1")
+        _traffic_hit(
+            self.client,
+            path="/privacy/",
+            referrer="http://testserver/",
+            user_agent=ua,
+            REMOTE_ADDR="::1",
+        )
+        hashes = set(TrafficHit.objects.values_list("visitor_hash", flat=True))
+        self.assertEqual(len(hashes), 1)
+        self.assertEqual(TrafficHit.objects.count(), 2)
 
     def test_bots_and_non_pages_are_ignored(self):
         _traffic_hit(

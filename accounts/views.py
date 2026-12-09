@@ -30,6 +30,7 @@ from .forms import (
     StyledPasswordChangeForm,
     TakeReadyWebhookForm,
 )
+from .formats import format_day_ordinal
 from .kpi import format_duration, user_kpis
 from .models import CrmContact, PendingSignup
 from .stripe_billing import (
@@ -395,6 +396,11 @@ CRM_LAST_CONTACTED_CHOICES = (
     ("older", "Over 90 days ago"),
 )
 
+CRM_CALL_CHOICES = (
+    ("called", "Called"),
+    ("not_called", "Not called"),
+)
+
 CRM_SORT_CHOICES = (
     ("name", "Name A–Z"),
     ("last_contacted_desc", "Last contacted · newest"),
@@ -426,6 +432,10 @@ def _crm_last_contacted_filter(request):
     return _crm_choice_filter(request, "last_contacted", CRM_LAST_CONTACTED_CHOICES)
 
 
+def _crm_call_filter(request):
+    return _crm_choice_filter(request, "call", CRM_CALL_CHOICES)
+
+
 def _crm_sort(request):
     value = (request.GET.get("sort") or request.POST.get("sort") or "").strip()
     allowed = {choice for choice, _label in CRM_SORT_CHOICES}
@@ -439,11 +449,18 @@ def _crm_filters(request):
         "contact_type": _crm_type_filter(request),
         "stage": _crm_stage_filter(request),
         "last_contacted": _crm_last_contacted_filter(request),
+        "call": _crm_call_filter(request),
         "sort": _crm_sort(request),
     }
 
 
-def _crm_filter_params(contact_type="", stage="", last_contacted="", sort=CRM_SORT_DEFAULT):
+def _crm_filter_params(
+    contact_type="",
+    stage="",
+    last_contacted="",
+    call="",
+    sort=CRM_SORT_DEFAULT,
+):
     params = {}
     if contact_type:
         params["type"] = contact_type
@@ -451,6 +468,8 @@ def _crm_filter_params(contact_type="", stage="", last_contacted="", sort=CRM_SO
         params["stage"] = stage
     if last_contacted:
         params["last_contacted"] = last_contacted
+    if call:
+        params["call"] = call
     if sort and sort != CRM_SORT_DEFAULT:
         params["sort"] = sort
     return params
@@ -461,6 +480,7 @@ def _crm_list_url(
     contact_type="",
     stage="",
     last_contacted="",
+    call="",
     sort=CRM_SORT_DEFAULT,
 ):
     url = reverse("crm")
@@ -468,6 +488,7 @@ def _crm_list_url(
         contact_type=contact_type,
         stage=stage,
         last_contacted=last_contacted,
+        call=call,
         sort=sort,
     )
     try:
@@ -485,6 +506,7 @@ def _crm_queryset(
     contact_type="",
     stage="",
     last_contacted="",
+    call="",
     sort=CRM_SORT_DEFAULT,
 ):
     contacts = CrmContact.objects.all()
@@ -501,22 +523,39 @@ def _crm_queryset(
     elif last_contacted == "older":
         cutoff = timezone.localdate() - timedelta(days=90)
         contacts = contacts.filter(last_contacted_on__lt=cutoff)
+    if call == "called":
+        contacts = contacts.filter(
+            last_contacted_channel=CrmContact.ContactChannel.CALL
+        )
+    elif call == "not_called":
+        contacts = contacts.exclude(
+            last_contacted_channel=CrmContact.ContactChannel.CALL
+        )
 
-    name_order = ("business_name", "first_name", "id")
+    name_order = ("-starred", "business_name", "first_name", "id")
     if sort == "last_contacted_desc":
         return contacts.order_by(
+            "-starred",
             F("last_contacted_on").desc(nulls_last=True),
-            *name_order,
+            "business_name",
+            "first_name",
+            "id",
         )
     if sort == "last_contacted_asc":
         return contacts.order_by(
+            "-starred",
             F("last_contacted_on").asc(nulls_last=True),
-            *name_order,
+            "business_name",
+            "first_name",
+            "id",
         )
     if sort == "follow_up":
         return contacts.order_by(
+            "-starred",
             F("next_follow_up_on").asc(nulls_last=True),
-            *name_order,
+            "business_name",
+            "first_name",
+            "id",
         )
     if sort == "stage":
         stage_rank = Case(
@@ -528,11 +567,14 @@ def _crm_queryset(
             output_field=IntegerField(),
         )
         return contacts.annotate(_stage_rank=stage_rank).order_by(
+            "-starred",
             "_stage_rank",
-            *name_order,
+            "business_name",
+            "first_name",
+            "id",
         )
     if sort == "newest":
-        return contacts.order_by("-created_at", "-id")
+        return contacts.order_by("-starred", "-created_at", "-id")
     return contacts.order_by(*name_order)
 
 
@@ -558,6 +600,8 @@ def _crm_list_context(request, *, form, editing=None, crm_modal_open=False):
         "crm_stage_choices": CrmContact.Stage.choices,
         "crm_last_contacted_filter": filters["last_contacted"],
         "crm_last_contacted_choices": CRM_LAST_CONTACTED_CHOICES,
+        "crm_call_filter": filters["call"],
+        "crm_call_choices": CRM_CALL_CHOICES,
         "crm_sort": filters["sort"],
         "crm_sort_choices": CRM_SORT_CHOICES,
         "crm_filter_query": filter_query,
@@ -633,8 +677,6 @@ def _crm_return_from_request(request):
 
 CRM_INLINE_FIELDS = frozenset(
     {
-        "first_name",
-        "business_name",
         "region",
         "country",
         "notes",
@@ -651,6 +693,59 @@ def _clean_crm_inline_value(contact, field, value):
         form.cleaned_data = {field: cleaned}
         cleaned = cleaner()
     return cleaned
+
+
+@login_required
+@require_POST
+def crm_log_call(request, pk):
+    """Mark a contact as called today (mobile quick action)."""
+    _require_superuser(request)
+    contact = get_object_or_404(CrmContact, pk=pk)
+    today = timezone.localdate()
+    contact.last_contacted_on = today
+    contact.last_contacted_channel = CrmContact.ContactChannel.CALL
+    if contact.stage in {
+        "",
+        CrmContact.Stage.NOT_CONTACTED,
+        CrmContact.Stage.EMAILED,
+    }:
+        contact.stage = CrmContact.Stage.CALLED
+    contact.save(
+        update_fields=[
+            "last_contacted_on",
+            "last_contacted_channel",
+            "stage",
+            "updated_at",
+        ]
+    )
+    wants_json = "application/json" in (request.headers.get("Accept") or "")
+    if wants_json:
+        return JsonResponse(
+            {
+                "ok": True,
+                "last_contacted_on": today.isoformat(),
+                "last_contacted_label": format_day_ordinal(today),
+                "channel": contact.last_contacted_channel,
+                "channel_label": contact.get_last_contacted_channel_display(),
+                "stage": contact.stage,
+                "stage_label": contact.get_stage_display(),
+            }
+        )
+    return redirect(_crm_return_from_request(request))
+
+
+@login_required
+@require_POST
+def crm_toggle_star(request, pk):
+    """Toggle whether a contact is starred."""
+    _require_superuser(request)
+    contact = get_object_or_404(CrmContact, pk=pk)
+    contact.starred = not contact.starred
+    contact.save(update_fields=["starred", "updated_at"])
+    wants_json = "application/json" in (request.headers.get("Accept") or "")
+    if wants_json:
+        return JsonResponse({"ok": True, "starred": contact.starred})
+    return redirect(_crm_return_from_request(request))
 
 
 @login_required

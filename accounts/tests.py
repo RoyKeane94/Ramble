@@ -851,8 +851,13 @@ class CrmDashboardTests(TestCase):
         self.assertEqual(self.contact.response, "signed_up")
         self.assertEqual(self.contact.response_reason, "Started trial")
         listed = self.client.get(reverse("crm"))
-        self.assertContains(listed, "See more")
+        self.assertNotContains(listed, "See more")
         self.assertContains(listed, 'data-crm-more-open')
+        self.assertContains(listed, "crm-name-more")
+        self.assertContains(listed, "crm-mobile-list")
+        self.assertContains(listed, "crm-mobile-card")
+        self.assertContains(listed, "Log call")
+        self.assertContains(listed, reverse("crm_log_call", args=[self.contact.pk]))
         self.assertContains(listed, "Signed up")
         self.assertContains(listed, "Started trial")
         self.assertContains(listed, "Asked for a callback")
@@ -861,6 +866,7 @@ class CrmDashboardTests(TestCase):
         self.assertNotContains(listed, "<th>Tracking slug</th>")
         self.assertNotContains(listed, "<th>Website</th>")
         self.assertNotContains(listed, "<th>Personalisation</th>")
+        self.assertNotContains(listed, "<th>More</th>")
         self.assertContains(listed, 'data-crm-more-email="ada@example.com"')
         self.assertContains(listed, "Loves notebooks")
 
@@ -955,6 +961,92 @@ class CrmDashboardTests(TestCase):
         self.assertContains(filtered, 'name="type"')
         self.assertContains(filtered, "crm-filter-select")
         self.assertContains(filtered, "crm-heading-actions")
+        self.assertContains(filtered, "data-crm-filter-form")
+        self.assertNotContains(filtered, "onchange=")
+
+    def test_crm_log_call_updates_contact(self):
+        self.client.force_login(self.superuser)
+        self.contact.stage = "not_contacted"
+        self.contact.last_contacted_on = None
+        self.contact.last_contacted_channel = ""
+        self.contact.save(
+            update_fields=["stage", "last_contacted_on", "last_contacted_channel"]
+        )
+        response = self.client.post(
+            reverse("crm_log_call", args=[self.contact.pk]),
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.contact.refresh_from_db()
+        self.assertEqual(self.contact.stage, "called")
+        self.assertEqual(self.contact.last_contacted_channel, "call")
+        self.assertEqual(self.contact.last_contacted_on, timezone.localdate())
+
+    def test_crm_toggle_star(self):
+        self.client.force_login(self.superuser)
+        self.assertFalse(self.contact.starred)
+        listed = self.client.get(reverse("crm"))
+        self.assertContains(listed, reverse("crm_toggle_star", args=[self.contact.pk]))
+        self.assertContains(listed, 'data-crm-star')
+        self.assertNotContains(listed, 'crm-mobile-star')
+
+        star = self.client.post(
+            reverse("crm_toggle_star", args=[self.contact.pk]),
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(star.status_code, 200)
+        payload = star.json()
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["starred"])
+        self.contact.refresh_from_db()
+        self.assertTrue(self.contact.starred)
+
+        starred_list = self.client.get(reverse("crm"))
+        self.assertContains(starred_list, 'crm-mobile-star')
+        self.assertContains(starred_list, "aria-label=\"Unstar\"")
+
+        other = CrmContact.objects.create(
+            first_name="Zoe",
+            business_name="Zebra First Without Star",
+            tracking_slug="zebra-first-without-star",
+        )
+        ordered = list(self.client.get(reverse("crm")).context["contacts"])
+        self.assertEqual(ordered[0].pk, self.contact.pk)
+        self.assertTrue(any(c.pk == other.pk for c in ordered))
+
+        unstar = self.client.post(
+            reverse("crm_toggle_star", args=[self.contact.pk]),
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(unstar.status_code, 200)
+        self.assertFalse(unstar.json()["starred"])
+        self.contact.refresh_from_db()
+        self.assertFalse(self.contact.starred)
+
+    def test_crm_filters_by_call_status(self):
+        self.client.force_login(self.superuser)
+        self.contact.last_contacted_channel = "call"
+        self.contact.save(update_fields=["last_contacted_channel"])
+        CrmContact.objects.create(
+            first_name="Sam",
+            business_name="Email Only Co",
+            tracking_slug="email-only-co",
+            last_contacted_channel="email",
+        )
+        called = self.client.get(reverse("crm"), {"call": "called"})
+        self.assertEqual(called.status_code, 200)
+        self.assertEqual(called.context["crm_call_filter"], "called")
+        self.assertContains(called, "Analytical Engines")
+        self.assertNotContains(called, "Email Only Co")
+        self.assertContains(called, 'name="call"')
+        self.assertContains(called, "Any call status")
+
+        not_called = self.client.get(reverse("crm"), {"call": "not_called"})
+        self.assertEqual(not_called.status_code, 200)
+        self.assertContains(not_called, "Email Only Co")
+        self.assertNotContains(not_called, "Analytical Engines")
 
     def test_crm_filters_by_stage_and_last_contacted(self):
         self.client.force_login(self.superuser)

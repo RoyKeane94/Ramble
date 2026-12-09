@@ -5466,13 +5466,38 @@ textarea.blog-input {
   margin-bottom: 8px;
 }
 
+.crm-mobile-list {
+  display: none;
+}
+
+.crm-name-more {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--navy-deep);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--navy-deep) 28%, transparent);
+  text-underline-offset: 2px;
+}
+
+.crm-name-more:hover,
+.crm-name-more:focus-visible {
+  text-decoration-color: var(--navy-deep);
+}
+
 .crm-list-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: flex-end;
   gap: 8px 14px;
-  margin: 0 0 8px;
+  margin: 14px 0 8px;
 }
 
 .crm-heading-actions {
@@ -5640,6 +5665,152 @@ textarea.blog-input {
 
 .crm-more-cell {
   white-space: nowrap;
+}
+
+.crm-mobile-card {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--navy) 8%, transparent);
+}
+
+.crm-mobile-card:last-child {
+  border-bottom: 0;
+}
+
+.crm-mobile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.crm-mobile-name {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 2px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--navy-deep);
+}
+
+.crm-mobile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.crm-mobile-star {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: #b8891a;
+  line-height: 0;
+}
+
+.crm-mobile-name-primary {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crm-mobile-meta {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) 7.75rem;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.crm-mobile-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--navy) 6%, transparent);
+  color: var(--navy-deep);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.crm-mobile-chip:hover,
+a.crm-mobile-chip:focus-visible {
+  background: color-mix(in srgb, var(--navy) 12%, transparent);
+}
+
+.crm-mobile-site,
+.crm-mobile-site-slot {
+  justify-self: start;
+}
+
+.crm-mobile-site {
+  min-width: 3.25rem;
+  justify-content: center;
+}
+
+.crm-mobile-site-slot,
+.crm-mobile-phone-slot {
+  min-height: 28px;
+}
+
+.crm-mobile-last {
+  justify-self: stretch;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crm-mobile-phone,
+.crm-mobile-phone-slot {
+  justify-self: end;
+  width: 100%;
+  max-width: 7.75rem;
+}
+
+.crm-mobile-phone {
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-mobile-call-form {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.crm-mobile-call-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.crm-mobile-empty {
+  margin: 18px 0;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .crm-modal-form {
@@ -5911,6 +6082,54 @@ textarea.crm-input {
   text-underline-offset: 2px;
 }
 
+.crm-star-col {
+  width: 2.25rem;
+  padding-right: 0;
+  vertical-align: middle;
+}
+
+.crm-star-form {
+  margin: 0;
+  display: inline-flex;
+}
+
+.crm-star {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 4px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--muted) 75%, transparent);
+  cursor: pointer;
+  border-radius: 6px;
+  line-height: 0;
+}
+
+.crm-star svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.crm-star:hover,
+.crm-star:focus-visible {
+  color: #b8891a;
+  background: color-mix(in srgb, #b8891a 12%, transparent);
+}
+
+.crm-star.is-starred {
+  color: #b8891a;
+}
+
+.crm-star.is-starred svg {
+  fill: currentColor;
+  stroke: currentColor;
+}
+
 .crm-actions {
   white-space: nowrap;
 }
@@ -5993,6 +6212,59 @@ textarea.crm-input {
 textarea.crm-inline-input {
   min-height: 64px;
   min-width: 180px;
+}
+
+@media (max-width: 800px) {
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .shell-full {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-desktop-table {
+    display: none;
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-mobile-list {
+    display: block;
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-heading-row {
+    margin-bottom: 6px;
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-heading-actions {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-filter-form {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-filter {
+    min-width: 0;
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-filter-select {
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    font-size: 12px;
+    padding: 0 30px 0 12px;
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-heading-actions .btn {
+    width: 100%;
+  }
+
+  body.is-signed-in:not(.is-landing-page):not(.is-auth-page)[data-app-page="crm"] .crm-list-head {
+    justify-content: flex-start;
+    margin-top: 18px;
+    margin-bottom: 6px;
+  }
 }
 
 @media (max-width: 720px) {

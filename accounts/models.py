@@ -244,6 +244,7 @@ class CrmContact(models.Model):
     )
     next_follow_up_on = models.DateField(null=True, blank=True)
     do_not_contact = models.BooleanField(default=False)
+    starred = models.BooleanField(default=False, db_index=True)
     response = models.CharField(
         max_length=20,
         choices=Response.choices,

@@ -8,6 +8,7 @@ from .models import CrmContact, User
 @admin.register(CrmContact)
 class CrmContactAdmin(admin.ModelAdmin):
     list_display = (
+        "starred",
         "first_name",
         "business_name",
         "contact_type",
@@ -41,6 +42,7 @@ class CrmContactAdmin(admin.ModelAdmin):
         "outreach_email_body",
     )
     list_filter = (
+        "starred",
         "stage",
         "outreach_email_status",
         "do_not_contact",

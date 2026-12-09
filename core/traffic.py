@@ -83,9 +83,11 @@ _PRIVATE_PREFIXES = (
     "/kpi/",
     "/crm/",
     "/t/",
+    "/login/",
     "/logout/",
     "/.well-known/",
 )
+_LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1"})
 _PRIVATE_ENDINGS = frozenset(
     {"edit", "delete", "new", "star", "open", "start", "confirm"}
 )
@@ -243,6 +245,8 @@ def live_snapshot(now=None) -> dict:
     seen: set[str] = set()
     viewers: list[dict] = []
     for row in recent:
+        if not _is_tracked_path(row["path"]):
+            continue
         visitor = row["visitor_hash"]
         if visitor in seen:
             continue
@@ -385,8 +389,14 @@ def _query_from_payload(payload: dict) -> QueryDict:
 def _client_ip(request) -> str:
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
     if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
-    return request.META.get("REMOTE_ADDR", "")[:64]
+        ip = forwarded.split(",")[0].strip()[:64]
+    else:
+        ip = request.META.get("REMOTE_ADDR", "")[:64]
+    # Localhost can flip between IPv4 and IPv6 mid-session and look like
+    # two visitors (common when testing on 127.0.0.1 in Incognito).
+    if ip.lower() in _LOOPBACK_IPS:
+        return "127.0.0.1"
+    return ip
 
 
 def _site_hosts(request) -> set[str]:

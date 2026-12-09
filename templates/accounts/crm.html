@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static crm_extras %}
 
 {% block title %}CRM · Ramble{% endblock %}
 {% block body_attrs %} data-app-page="crm" data-app-shutter="off"{% endblock %}
@@ -10,14 +10,14 @@
 
 {% block content %}
 <section class="shell shell-full">
-  <header class="page-head desktop-chrome">
+  <header class="page-head">
     <div class="crm-heading-row">
-      <h1 class="page-title">CRM</h1>
+      <h1 class="page-title desktop-chrome">CRM</h1>
       <div class="crm-heading-actions">
-        <form method="get" class="crm-filter-form" action="{% url 'crm' %}">
+        <form method="get" class="crm-filter-form" action="{% url 'crm' %}" data-crm-filter-form>
           <label class="crm-filter">
             <span class="visually-hidden">Stage</span>
-            <select class="crm-filter-select" name="stage" onchange="this.form.submit()" aria-label="Filter by stage">
+            <select class="crm-filter-select" name="stage" aria-label="Filter by stage">
               <option value="">All stages</option>
               {% for value, label in crm_stage_choices %}
               <option value="{{ value }}"{% if crm_stage_filter == value %} selected{% endif %}>{{ label }}</option>
@@ -26,7 +26,7 @@
           </label>
           <label class="crm-filter">
             <span class="visually-hidden">Last contacted</span>
-            <select class="crm-filter-select" name="last_contacted" onchange="this.form.submit()" aria-label="Filter by last contacted">
+            <select class="crm-filter-select" name="last_contacted" aria-label="Filter by last contacted">
               <option value="">Any last contact</option>
               {% for value, label in crm_last_contacted_choices %}
               <option value="{{ value }}"{% if crm_last_contacted_filter == value %} selected{% endif %}>{{ label }}</option>
@@ -35,7 +35,7 @@
           </label>
           <label class="crm-filter">
             <span class="visually-hidden">Type</span>
-            <select class="crm-filter-select" name="type" onchange="this.form.submit()" aria-label="Filter by type">
+            <select class="crm-filter-select" name="type" aria-label="Filter by type">
               <option value="">All types</option>
               {% for value, label in crm_type_choices %}
               <option value="{{ value }}"{% if crm_type_filter == value %} selected{% endif %}>{{ label }}</option>
@@ -43,8 +43,17 @@
             </select>
           </label>
           <label class="crm-filter">
+            <span class="visually-hidden">Call status</span>
+            <select class="crm-filter-select" name="call" aria-label="Filter by call status">
+              <option value="">Any call status</option>
+              {% for value, label in crm_call_choices %}
+              <option value="{{ value }}"{% if crm_call_filter == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="crm-filter">
             <span class="visually-hidden">Sort</span>
-            <select class="crm-filter-select" name="sort" onchange="this.form.submit()" aria-label="Sort contacts">
+            <select class="crm-filter-select" name="sort" aria-label="Sort contacts">
               {% for value, label in crm_sort_choices %}
               <option value="{{ value }}"{% if crm_sort == value %} selected{% endif %}>{{ label }}</option>
               {% endfor %}
@@ -67,7 +76,84 @@
       </p>
     </div>
     {% endif %}
-    <div class="kpi-panel panel">
+
+    <div class="crm-mobile-list" aria-label="Contacts">
+      {% for contact in contacts %}
+      <article class="crm-mobile-card{% if contact.starred %} is-starred{% endif %}" data-crm-pk="{{ contact.pk }}">
+        <div class="crm-mobile-top">
+          <button
+            type="button"
+            class="crm-mobile-name"
+            data-crm-more-open
+            data-crm-more-title="{% if contact.business_name %}{{ contact.business_name }}{% elif contact.first_name %}{{ contact.first_name }}{% else %}Contact{% endif %}"
+            data-crm-more-website="{{ contact.website }}"
+            data-crm-more-email="{{ contact.email }}"
+            data-crm-more-phone="{{ contact.phone }}"
+            data-crm-more-email-source="{{ contact.email_source }}"
+            data-crm-more-source="{{ contact.source }}"
+            data-crm-more-personalisation="{{ contact.personalisation_detail }}"
+            data-crm-more-response="{{ contact.get_response_display }}"
+            data-crm-more-reason="{{ contact.response_reason }}"
+            data-crm-more-slug="{{ contact.tracking_slug }}"
+            data-crm-more-url="{{ contact.tracking_url }}"
+          >
+            <span class="crm-mobile-name-row">
+              {% if contact.starred %}
+              <span class="crm-mobile-star" aria-label="Starred" title="Starred">
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+                  <path fill="currentColor" d="M12 2.8l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.7 6.6 19.6l1-6.1-4.4-4.3 6.1-.9L12 2.8z"/>
+                </svg>
+              </span>
+              {% endif %}
+              <span class="crm-mobile-name-primary">{% if contact.first_name %}{{ contact.first_name }}{% elif contact.business_name %}{{ contact.business_name }}{% else %}Contact{% endif %}</span>
+            </span>
+          </button>
+          <form
+            method="post"
+            action="{% url 'crm_log_call' contact.pk %}"
+            class="crm-mobile-call-form"
+            data-crm-log-call
+            data-crm-csrf="{{ csrf_token }}"
+          >
+            {% csrf_token %}
+            <input type="hidden" name="page" value="{{ page_obj.number }}">
+            {% if crm_type_filter %}<input type="hidden" name="type" value="{{ crm_type_filter }}">{% endif %}
+            {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
+            {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
+            {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
+            {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
+            <button type="submit" class="btn btn-primary crm-mobile-call-btn">Log call</button>
+          </form>
+        </div>
+        <div class="crm-mobile-meta">
+          {% if contact.website %}
+          <a
+            class="crm-mobile-chip crm-mobile-site"
+            href="{% if contact.website|slice:':7' == 'http://' or contact.website|slice:':8' == 'https://' %}{{ contact.website }}{% else %}https://{{ contact.website }}{% endif %}"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Site</a>
+          {% else %}
+          <span class="crm-mobile-site-slot" aria-hidden="true"></span>
+          {% endif %}
+          <span class="crm-mobile-last" data-crm-last-label>
+            {% if contact.last_contacted_on %}
+              {{ contact.last_contacted_on|crm_day }}{% if contact.last_contacted_channel %} · {{ contact.get_last_contacted_channel_display }}{% endif %}
+            {% else %}No contact yet{% endif %}
+          </span>
+          {% if contact.phone %}
+          <a class="crm-mobile-chip crm-mobile-phone" href="tel:{{ contact.phone }}">{{ contact.phone }}</a>
+          {% else %}
+          <span class="crm-mobile-phone-slot" aria-hidden="true"></span>
+          {% endif %}
+        </div>
+      </article>
+      {% empty %}
+      <p class="crm-mobile-empty">No contacts yet. Add one to get started.</p>
+      {% endfor %}
+    </div>
+
+    <div class="kpi-panel panel crm-desktop-table">
       <div class="kpi-scroll">
         <table
           class="kpi-table crm-table"
@@ -76,6 +162,7 @@
         >
           <thead>
             <tr>
+              <th class="crm-star-col"><span class="visually-hidden">Star</span></th>
               <th>First name</th>
               <th>Business name</th>
               <th>Type</th>
@@ -88,22 +175,81 @@
               <th>Last contacted</th>
               <th>Next follow-up</th>
               <th>Do not contact</th>
-              <th>More</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {% for contact in contacts %}
             <tr
-              {% if editing and editing.pk == contact.pk %}class="crm-row-editing"{% endif %}
+              class="{% if editing and editing.pk == contact.pk %}crm-row-editing{% endif %}{% if contact.starred %} is-starred{% endif %}"
               data-crm-pk="{{ contact.pk }}"
               data-crm-field-url="{% url 'crm_field_update' contact.pk %}"
             >
-              <td class="crm-editable" data-crm-field="first_name" data-crm-value="{{ contact.first_name }}" tabindex="0" title="Click to edit">
-                <span class="crm-editable-display">{% if contact.first_name %}{{ contact.first_name }}{% else %}<span class="crm-empty">—</span>{% endif %}</span>
+              <td class="crm-star-col">
+                <form
+                  method="post"
+                  action="{% url 'crm_toggle_star' contact.pk %}"
+                  class="crm-star-form"
+                  data-crm-star
+                  data-crm-csrf="{{ csrf_token }}"
+                >
+                  {% csrf_token %}
+                  <input type="hidden" name="page" value="{{ page_obj.number }}">
+                  {% if crm_type_filter %}<input type="hidden" name="type" value="{{ crm_type_filter }}">{% endif %}
+                  {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
+                  {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
+                  {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
+                  {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
+                  <button
+                    type="submit"
+                    class="crm-star{% if contact.starred %} is-starred{% endif %}"
+                    aria-label="{% if contact.starred %}Unstar{% else %}Star{% endif %}"
+                    aria-pressed="{% if contact.starred %}true{% else %}false{% endif %}"
+                    title="{% if contact.starred %}Unstar{% else %}Star{% endif %}"
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                      <path d="M12 2.8l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.7 6.6 19.6l1-6.1-4.4-4.3 6.1-.9L12 2.8z"/>
+                    </svg>
+                  </button>
+                </form>
               </td>
-              <td class="kpi-email crm-editable" data-crm-field="business_name" data-crm-value="{{ contact.business_name }}" tabindex="0" title="Click to edit">
-                <span class="crm-editable-display">{% if contact.business_name %}{{ contact.business_name }}{% else %}<span class="crm-empty">—</span>{% endif %}</span>
+              <td>
+                <button
+                  type="button"
+                  class="crm-name-more"
+                  title="View details"
+                  data-crm-more-open
+                  data-crm-more-title="{% if contact.business_name %}{{ contact.business_name }}{% elif contact.first_name %}{{ contact.first_name }}{% else %}Contact{% endif %}"
+                  data-crm-more-website="{{ contact.website }}"
+                  data-crm-more-email="{{ contact.email }}"
+                  data-crm-more-phone="{{ contact.phone }}"
+                  data-crm-more-email-source="{{ contact.email_source }}"
+                  data-crm-more-source="{{ contact.source }}"
+                  data-crm-more-personalisation="{{ contact.personalisation_detail }}"
+                  data-crm-more-response="{{ contact.get_response_display }}"
+                  data-crm-more-reason="{{ contact.response_reason }}"
+                  data-crm-more-slug="{{ contact.tracking_slug }}"
+                  data-crm-more-url="{{ contact.tracking_url }}"
+                >{% if contact.first_name %}{{ contact.first_name }}{% else %}<span class="crm-empty">—</span>{% endif %}</button>
+              </td>
+              <td class="kpi-email">
+                <button
+                  type="button"
+                  class="crm-name-more"
+                  title="View details"
+                  data-crm-more-open
+                  data-crm-more-title="{% if contact.business_name %}{{ contact.business_name }}{% elif contact.first_name %}{{ contact.first_name }}{% else %}Contact{% endif %}"
+                  data-crm-more-website="{{ contact.website }}"
+                  data-crm-more-email="{{ contact.email }}"
+                  data-crm-more-phone="{{ contact.phone }}"
+                  data-crm-more-email-source="{{ contact.email_source }}"
+                  data-crm-more-source="{{ contact.source }}"
+                  data-crm-more-personalisation="{{ contact.personalisation_detail }}"
+                  data-crm-more-response="{{ contact.get_response_display }}"
+                  data-crm-more-reason="{{ contact.response_reason }}"
+                  data-crm-more-slug="{{ contact.tracking_slug }}"
+                  data-crm-more-url="{{ contact.tracking_url }}"
+                >{% if contact.business_name %}{{ contact.business_name }}{% else %}<span class="crm-empty">—</span>{% endif %}</button>
               </td>
               <td>{{ contact.get_contact_type_display|default:"—" }}</td>
               <td class="crm-editable" data-crm-field="region" data-crm-value="{{ contact.region }}" tabindex="0" title="Click to edit">
@@ -130,6 +276,7 @@
                       {% if crm_type_filter %}<input type="hidden" name="type" value="{{ crm_type_filter }}">{% endif %}
                       {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
                       {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
+                      {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
                       {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
                       <label class="crm-email-field">
                         <span class="crm-label">Subject</span>
@@ -194,34 +341,17 @@
                   {{ contact.last_contacted_on|date:"d-m-y" }}{% if contact.last_contacted_channel %} · {{ contact.get_last_contacted_channel_display }}{% endif %}
                 {% else %}—{% endif %}
               </td>
-              <td>{% if contact.next_follow_up_on %}{{ contact.next_follow_up_on|date:"d-m-y" }}{% else %}—{% endif %}</td>
+              <td>{% if contact.next_follow_up_on %}{{ contact.next_follow_up_on|date:"d-m-y" %}{% else %}—{% endif %}</td>
               <td>{% if contact.do_not_contact %}Yes{% else %}No{% endif %}</td>
-              <td class="crm-more-cell">
-                <button
-                  type="button"
-                  class="crm-action"
-                  data-crm-more-open
-                  data-crm-more-title="{% if contact.business_name %}{{ contact.business_name }}{% elif contact.first_name %}{{ contact.first_name }}{% else %}Contact{% endif %}"
-                  data-crm-more-website="{{ contact.website }}"
-                  data-crm-more-email="{{ contact.email }}"
-                  data-crm-more-phone="{{ contact.phone }}"
-                  data-crm-more-email-source="{{ contact.email_source }}"
-                  data-crm-more-source="{{ contact.source }}"
-                  data-crm-more-personalisation="{{ contact.personalisation_detail }}"
-                  data-crm-more-response="{{ contact.get_response_display }}"
-                  data-crm-more-reason="{{ contact.response_reason }}"
-                  data-crm-more-slug="{{ contact.tracking_slug }}"
-                  data-crm-more-url="{{ contact.tracking_url }}"
-                >See more</button>
-              </td>
               <td class="crm-actions">
                 <a class="crm-action" href="{% url 'crm_edit' contact.pk %}?{% if crm_filter_query %}{{ crm_filter_query }}&amp;{% endif %}page={{ page_obj.number }}">Edit</a>
-                <form method="post" action="{% url 'crm_delete' contact.pk %}" class="crm-delete-form" onsubmit="return confirm('Delete this contact?');">
+                <form method="post" action="{% url 'crm_delete' contact.pk %}" class="crm-delete-form" data-crm-delete>
                   {% csrf_token %}
                   <input type="hidden" name="page" value="{{ page_obj.number }}">
                   {% if crm_type_filter %}<input type="hidden" name="type" value="{{ crm_type_filter }}">{% endif %}
                   {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
                   {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
+                  {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
                   {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
                   <button type="submit" class="crm-action crm-action-danger">Delete</button>
                 </form>
@@ -331,6 +461,7 @@
     {% if crm_type_filter %}<input type="hidden" name="type" value="{{ crm_type_filter }}">{% endif %}
     {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
     {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
+    {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
     {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
     <div class="crm-modal-head">
       <h2 id="crm-form-heading" class="crm-modal-title">
@@ -389,6 +520,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/crm-modal.js' %}?v=3"></script>
+<script src="{% static 'js/crm-modal.js' %}?v=6"></script>
 <script src="{% static 'js/crm-inline-edit.js' %}?v=1"></script>
 {% endblock %}

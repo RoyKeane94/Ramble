@@ -1,4 +1,123 @@
 (function () {
+  document.querySelectorAll("[data-crm-filter-form] .crm-filter-select").forEach(function (select) {
+    select.addEventListener("change", function () {
+      if (select.form) select.form.submit();
+    });
+  });
+
+  document.querySelectorAll("form[data-crm-delete]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      if (!window.confirm("Delete this contact?")) {
+        event.preventDefault();
+      }
+    });
+  });
+
+  document.querySelectorAll("form[data-crm-star]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var button = form.querySelector("button.crm-star");
+      var row = form.closest("[data-crm-pk]");
+      var csrf =
+        form.getAttribute("data-crm-csrf") ||
+        (form.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value ||
+        "";
+      if (button) {
+        button.disabled = true;
+      }
+      fetch(form.action, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "X-CSRFToken": csrf,
+        },
+        body: new FormData(form),
+      })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            data._ok = res.ok;
+            return data;
+          });
+        })
+        .then(function (data) {
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) || "Could not update star");
+          }
+          var starred = !!data.starred;
+          if (button) {
+            button.classList.toggle("is-starred", starred);
+            button.setAttribute("aria-pressed", starred ? "true" : "false");
+            button.setAttribute("aria-label", starred ? "Unstar" : "Star");
+            button.setAttribute("title", starred ? "Unstar" : "Star");
+            button.disabled = false;
+          }
+          if (row) {
+            row.classList.toggle("is-starred", starred);
+          }
+        })
+        .catch(function () {
+          if (button) {
+            button.disabled = false;
+          }
+          window.alert("Could not update star. Try again.");
+        });
+    });
+  });
+
+  document.querySelectorAll("form[data-crm-log-call]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var button = form.querySelector('button[type="submit"]');
+      var row = form.closest("[data-crm-pk]");
+      var label = row ? row.querySelector("[data-crm-last-label]") : null;
+      var csrf =
+        form.getAttribute("data-crm-csrf") ||
+        (form.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value ||
+        "";
+      if (button) {
+        button.disabled = true;
+      }
+      fetch(form.action, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "X-CSRFToken": csrf,
+        },
+        body: new FormData(form),
+      })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            data._ok = res.ok;
+            return data;
+          });
+        })
+        .then(function (data) {
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) || "Could not log call");
+          }
+          if (label) {
+            var text = data.last_contacted_label || "";
+            if (data.channel_label) {
+              text += (text ? " · " : "") + data.channel_label;
+            }
+            label.textContent = text || "—";
+          }
+          if (button) {
+            button.textContent = "Logged";
+          }
+        })
+        .catch(function () {
+          if (button) {
+            button.disabled = false;
+            button.textContent = "Log call";
+          }
+          window.alert("Could not log call. Try again.");
+        });
+    });
+  });
+
   var modal = document.getElementById("crm-contact-modal");
   if (modal) {
     var cancelUrl = modal.getAttribute("data-crm-cancel-url") || "";
@@ -69,6 +188,13 @@
     node.textContent = dash(value);
   }
 
+  function websiteHref(value) {
+    value = (value || "").trim();
+    if (!value) return "";
+    if (/^https?:\/\//i.test(value)) return value;
+    return "https://" + value;
+  }
+
   function setLink(node, value, hrefPrefix, openBlank) {
     if (!node) return;
     value = (value || "").trim();
@@ -79,7 +205,11 @@
     }
     var link = document.createElement("a");
     link.className = "crm-link";
-    link.href = hrefPrefix ? hrefPrefix + value : value;
+    if (hrefPrefix === "website") {
+      link.href = websiteHref(value);
+    } else {
+      link.href = hrefPrefix ? hrefPrefix + value : value;
+    }
     if (openBlank) {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
@@ -90,7 +220,7 @@
 
   function openMore(button) {
     setText(fields.title, button.getAttribute("data-crm-more-title"));
-    setLink(fields.website, button.getAttribute("data-crm-more-website"), "", true);
+    setLink(fields.website, button.getAttribute("data-crm-more-website"), "website", true);
     setLink(fields.email, button.getAttribute("data-crm-more-email"), "mailto:");
     setLink(fields.phone, button.getAttribute("data-crm-more-phone"), "tel:");
     setText(fields.emailSource, button.getAttribute("data-crm-more-email-source"));
