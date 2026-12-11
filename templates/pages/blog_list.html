@@ -26,7 +26,10 @@
         <p class="legal-lede blog-lede">Notes and updates from Ramble.</p>
       </div>
       {% if user.is_superuser %}
-      <a class="btn btn-primary" href="{% url 'notes:blog_create' %}">New post</a>
+      <div class="blog-heading-actions">
+        <a class="btn btn-ghost" href="{% url 'notes:section_manage' %}">Sections</a>
+        <a class="btn btn-primary" href="{% url 'notes:blog_create' %}">New post</a>
+      </div>
       {% endif %}
     </div>
   </header>

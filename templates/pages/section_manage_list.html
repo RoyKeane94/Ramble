@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Blog sections · Ramble{% endblock %}
+{% block body_class %}is-landing-page{% endblock %}
+{% block body_attrs %} data-app-page="blog" data-app-shutter="off"{% endblock %}
+{% block app_title %}Sections{% endblock %}
+{% block app_trailing %}
+  <a class="app-done" href="{% url 'notes:blog' %}">Done</a>
+{% endblock %}
+
+{% block content %}
+<div class="shell shell-wide">
+  <header class="page-head blog-head desktop-chrome">
+    <div class="blog-heading-row">
+      <div>
+        <h1 class="page-title">Sections</h1>
+        <p class="legal-lede blog-lede">Group posts under their own URL, like /celebrants/. Assign a section when you write or edit a post.</p>
+      </div>
+      <a class="btn btn-primary" href="{% url 'notes:section_create' %}">New section</a>
+    </div>
+  </header>
+
+  {% for message in messages %}
+  <p class="support-ok" role="status">{{ message }}</p>
+  {% endfor %}
+
+  {% if sections %}
+  <ul class="blog-index">
+    {% for section in sections %}
+    <li class="blog-index-item">
+      <div class="blog-index-link blog-section-row">
+        <div>
+          <a class="blog-index-title" href="{{ section.get_absolute_url }}">{{ section.name }}</a>
+          <span class="blog-index-meta">/{{ section.slug }}/ · {{ section.post_count }} post{{ section.post_count|pluralize }}</span>
+        </div>
+        <div class="blog-section-actions">
+          <a class="btn btn-ghost" href="{{ section.get_edit_url }}">Edit</a>
+          <form method="post" action="{% url 'notes:section_delete' section.slug %}" onsubmit="return confirm('Delete section “{{ section.name }}”?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-ghost blog-delete-btn">Delete</button>
+          </form>
+        </div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="blog-empty">
+    No sections yet. <a class="text-link" href="{% url 'notes:section_create' %}">Create one</a>.
+  </p>
+  {% endif %}
+</div>
+{% endblock %}

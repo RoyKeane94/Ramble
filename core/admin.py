@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from .models import BlogPost, ErrorLog, ModelUsageLog, SupportRequest, TrafficHit
+from .models import BlogPost, BlogSection, ErrorLog, ModelUsageLog, SupportRequest, TrafficHit
+
+
+@admin.register(BlogSection)
+class BlogSectionAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug", "updated_at")
+    search_fields = ("name", "slug", "lede", "meta_description")
+    prepopulated_fields = {"slug": ("name",)}
+    readonly_fields = ("created_at", "updated_at")
 
 
 @admin.register(BlogPost)

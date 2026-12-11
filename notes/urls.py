@@ -3,13 +3,20 @@ from django.urls import path
 from core.views import (
     blog_create,
     blog_delete,
-    blog_detail,
     blog_edit,
     blog_list,
     celebrants_delete,
     celebrants_detail,
     celebrants_edit,
     celebrants_list,
+    root_slug,
+    section_create,
+    section_delete,
+    section_delete_post,
+    section_detail,
+    section_edit,
+    section_edit_post,
+    section_manage_list,
     support,
 )
 
@@ -24,6 +31,19 @@ urlpatterns = [
     path("support/", support, name="support"),
     path("blog/", blog_list, name="blog"),
     path("blog/new/", blog_create, name="blog_create"),
+    path("blog/sections/", section_manage_list, name="section_manage"),
+    path("blog/sections/new/", section_create, name="section_create"),
+    path(
+        "blog/sections/<slug:section_slug>/edit/",
+        section_edit,
+        name="section_edit",
+    ),
+    path(
+        "blog/sections/<slug:section_slug>/delete/",
+        section_delete,
+        name="section_delete",
+    ),
+    # Explicit celebrants routes keep reverse("notes:celebrants*") working.
     path("celebrants/", celebrants_list, name="celebrants"),
     path(
         "celebrants/<slug:slug>/edit/",
@@ -50,8 +70,26 @@ urlpatterns = [
     path("notes/<uuid:pk>/star/", views.note_star, name="star"),
     path("notes/<uuid:pk>/edit/", views.note_edit, name="edit"),
     path("notes/<uuid:pk>/albums/", views.note_albums, name="albums_for_note"),
-    # Published blog posts live at /<slug>/ — keep these last so they don't shadow app routes.
+    # Main-blog /<slug>/edit|delete must win over /<section>/<slug>/, otherwise
+    # /hello-ramble/edit/ is parsed as section=hello-ramble, slug=edit.
     path("<slug:slug>/edit/", blog_edit, name="blog_edit"),
     path("<slug:slug>/delete/", blog_delete, name="blog_delete"),
-    path("<slug:slug>/", blog_detail, name="blog_detail"),
+    # Section posts: /<section>/<slug>/ and /<section>/<slug>/edit|delete/.
+    path(
+        "<slug:section_slug>/<slug:slug>/edit/",
+        section_edit_post,
+        name="section_edit_post",
+    ),
+    path(
+        "<slug:section_slug>/<slug:slug>/delete/",
+        section_delete_post,
+        name="section_delete_post",
+    ),
+    path(
+        "<slug:section_slug>/<slug:slug>/",
+        section_detail,
+        name="section_detail",
+    ),
+    # Main blog posts at /<slug>/; also resolves indexes for dynamic sections.
+    path("<slug:slug>/", root_slug, name="blog_detail"),
 ]

@@ -10,7 +10,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 from accounts.forms import CrmContactForm
 from accounts.models import CrmContact
 from core.forms import BlogPostForm
-from core.models import BlogPost
+from core.models import BlogPost, BlogSection
 from core.public_urls import public_absolute_url
 from notes.models import Album, Note
 from notes.search import text_search_q
@@ -69,7 +69,6 @@ BLOG_FIELDS = (
     "seo_notes",
     "body",
 )
-BLOG_SECTION_VALUES = {value for value, _label in BlogPost.Section.choices}
 BLOG_TOOL_NAMES = frozenset(
     {
         "list_blog_drafts",
@@ -825,11 +824,17 @@ def tool_definitions(user=None, auth_method="oauth", surface="claude"):
     return tools
 
 
+def _blog_section_values():
+    return {BlogPost.BLOG_SECTION, *BlogSection.objects.values_list("slug", flat=True)}
+
+
 def _blog_tool_definitions():
-    section_enum = sorted(BLOG_SECTION_VALUES)
+    section_enum = sorted(_blog_section_values())
+    known = ", ".join(repr(v) for v in section_enum) or "''"
     section_desc = (
-        "Section: empty string for the main Blog (published at /slug/), "
-        "or 'celebrants' (published at /celebrants/slug/)."
+        "Section slug: empty string for the main Blog (published at /slug/), "
+        f"or a BlogSection slug such as 'celebrants' (published at /section/slug/). "
+        f"Known values: {known}."
     )
     id_props = {
         "slug": {"type": "string", "description": "The draft's URL slug."},
@@ -1492,11 +1497,12 @@ def _serialize_crm_contact(contact):
 
 def _blog_section(value):
     section = str(value or "").strip().lower()
-    if section not in BLOG_SECTION_VALUES:
+    allowed = _blog_section_values()
+    if section not in allowed:
         raise ToolError(
             "section must be one of: "
-            + ", ".join(repr(v) for v in sorted(BLOG_SECTION_VALUES))
-            + " (empty string is the main Blog)."
+            + ", ".join(repr(v) for v in sorted(allowed))
+            + " (empty string is the main Blog). Create new sections in the web editor."
         )
     return section
 

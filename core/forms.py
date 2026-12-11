@@ -4,7 +4,7 @@ from django import forms
 from django.utils import timezone
 from django.utils.text import slugify
 
-from .models import BlogPost, SupportRequest
+from .models import BlogPost, BlogSection, SupportRequest
 
 TEXTAREA_ATTRS = {
     "class": "field support-textarea",
@@ -44,6 +44,9 @@ BLOG_RESERVED_SLUGS = frozenset(
         "support",
         "t",
         "terms",
+        # Path suffixes used under /<section>/<slug>/…
+        "edit",
+        "delete",
     }
 )
 
@@ -65,6 +68,115 @@ class SupportRequestForm(forms.ModelForm):
     class Meta:
         model = SupportRequest
         fields = ("email", "topic", "message")
+
+
+def blog_section_choices():
+    """(slug, name) choices for the post form, including main Blog."""
+    rows = list(BlogSection.objects.order_by("name").values_list("slug", "name"))
+    return [("", "Blog"), *rows]
+
+
+def reserved_root_slugs():
+    """Slugs that cannot be used for a root blog post or a new section."""
+    return BLOG_RESERVED_SLUGS | set(
+        BlogSection.objects.values_list("slug", flat=True)
+    )
+
+
+class BlogSectionForm(forms.ModelForm):
+    class Meta:
+        model = BlogSection
+        fields = ("name", "slug", "lede", "meta_description", "llms_description")
+        labels = {
+            "name": "Name",
+            "slug": "URL slug",
+            "lede": "Intro",
+            "meta_description": "Meta description",
+            "llms_description": "llms.txt blurb",
+        }
+        widgets = {
+            "name": forms.TextInput(
+                attrs={**BLOG_FIELD_ATTRS, "placeholder": "Celebrants"}
+            ),
+            "slug": forms.TextInput(
+                attrs={
+                    **BLOG_FIELD_ATTRS,
+                    "placeholder": "celebrants (auto from name if blank)",
+                    "spellcheck": "false",
+                }
+            ),
+            "lede": forms.Textarea(
+                attrs={
+                    **BLOG_FIELD_ATTRS,
+                    "placeholder": "Short intro under the section title",
+                    "rows": 2,
+                }
+            ),
+            "meta_description": forms.Textarea(
+                attrs={
+                    **BLOG_FIELD_ATTRS,
+                    "placeholder": (
+                        "Meta / OG / Twitter description — about 150 characters, max 155"
+                    ),
+                    "rows": 3,
+                    "maxlength": "155",
+                }
+            ),
+            "llms_description": forms.TextInput(
+                attrs={
+                    **BLOG_FIELD_ATTRS,
+                    "placeholder": "One line for llms.txt (defaults to intro)",
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["slug"].required = False
+        self.fields["lede"].required = False
+        self.fields["meta_description"].required = False
+        self.fields["llms_description"].required = False
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if not name:
+            raise forms.ValidationError("Add a name.")
+        return name
+
+    def clean_lede(self):
+        return (self.cleaned_data.get("lede") or "").strip()
+
+    def clean_meta_description(self):
+        return (self.cleaned_data.get("meta_description") or "").strip()
+
+    def clean_llms_description(self):
+        return (self.cleaned_data.get("llms_description") or "").strip()
+
+    def clean_slug(self):
+        slug = (self.cleaned_data.get("slug") or "").strip().lower()
+        if not slug:
+            name = self.data.get("name", "")
+            slug = slugify(name)[:32]
+        slug = re.sub(r"[^a-z0-9_-]+", "-", slug).strip("-")[:32]
+        if not slug:
+            raise forms.ValidationError("Add a slug, or a name to derive one.")
+        reserved = set(BLOG_RESERVED_SLUGS)
+        if self.instance.pk:
+            reserved.discard(self.instance.slug)
+        else:
+            reserved |= set(BlogSection.objects.values_list("slug", flat=True))
+        if slug in reserved:
+            raise forms.ValidationError("That URL is reserved. Choose another slug.")
+        if BlogPost.objects.filter(slug=slug, section=BlogPost.BLOG_SECTION).exists():
+            raise forms.ValidationError(
+                "A main blog post already uses that slug. Choose another."
+            )
+        qs = BlogSection.objects.filter(slug=slug)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("That section slug is already in use.")
+        return slug
 
 
 class BlogPostForm(forms.ModelForm):
@@ -166,6 +278,7 @@ class BlogPostForm(forms.ModelForm):
         self.fields["seo_notes"].required = False
         self.fields["is_published"].required = False
         self.fields["section"].required = False
+        self.fields["section"].choices = blog_section_choices()
         if as_draft:
             self.fields["body"].required = False
 
@@ -202,7 +315,12 @@ class BlogPostForm(forms.ModelForm):
         return bool(self.cleaned_data.get("is_published"))
 
     def clean_section(self):
-        return self.cleaned_data.get("section") or BlogPost.Section.BLOG
+        section = (self.cleaned_data.get("section") or "").strip()
+        if not section:
+            return BlogPost.BLOG_SECTION
+        if not BlogSection.objects.filter(slug=section).exists():
+            raise forms.ValidationError("Choose a valid section.")
+        return section
 
     def clean_slug(self):
         slug = (self.cleaned_data.get("slug") or "").strip().lower()
@@ -212,6 +330,10 @@ class BlogPostForm(forms.ModelForm):
         slug = re.sub(r"[^a-z0-9_-]+", "-", slug).strip("-")[:220]
         if not slug:
             raise forms.ValidationError("Add a slug, or a title to derive one.")
+        section = (self.data.get("section") or "").strip()
+        # Root posts must not collide with app paths or section indexes.
+        if not section and slug in reserved_root_slugs():
+            raise forms.ValidationError("That URL is reserved. Choose another slug.")
         if slug in BLOG_RESERVED_SLUGS:
             raise forms.ValidationError("That URL is reserved. Choose another slug.")
         qs = BlogPost.objects.filter(slug=slug)

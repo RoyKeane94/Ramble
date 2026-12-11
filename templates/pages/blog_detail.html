@@ -25,12 +25,12 @@
 {% endblock %}
 {% block body_class %}is-landing-page{% endblock %}
 {% block body_attrs %} data-app-page="blog"{% endblock %}
-{% block app_title %}{% if post.section == "celebrants" %}Celebrants{% else %}Blog{% endif %}{% endblock %}
+{% block app_title %}{% if blog_section %}{{ blog_section.name }}{% else %}Blog{% endif %}{% endblock %}
 {% block app_trailing %}
   {% if user.is_superuser %}
   <a class="app-done" href="{{ post.get_edit_url }}">Edit</a>
   {% else %}
-  <a class="app-done" href="{% if post.section == 'celebrants' %}{% url 'notes:celebrants' %}{% else %}{% url 'notes:blog' %}{% endif %}">Done</a>
+  <a class="app-done" href="{{ post.get_section_index_url }}">Done</a>
   {% endif %}
 {% endblock %}
 
@@ -64,8 +64,8 @@
     </div>
 
     <p class="blog-back">
-      {% if post.section == "celebrants" %}
-      <a class="text-link" href="{% url 'notes:celebrants' %}">← Celebrants</a>
+      {% if blog_section %}
+      <a class="text-link" href="{{ blog_section.get_absolute_url }}">← {{ blog_section.name }}</a>
       {% else %}
       <a class="text-link" href="{% url 'notes:blog' %}">← All posts</a>
       {% endif %}

@@ -146,12 +146,69 @@ def truncate_meta(text, limit=META_DESCRIPTION_MAX):
     return cut + "…"
 
 
+class BlogSection(models.Model):
+    """Named public section for posts (e.g. Celebrants at /celebrants/)."""
+
+    slug = models.SlugField(
+        max_length=32,
+        unique=True,
+        help_text="URL path: /slug/ and /slug/post-slug/.",
+    )
+    name = models.CharField(max_length=80)
+    lede = models.TextField(
+        blank=True,
+        default="",
+        help_text="Short intro under the section title on the index page.",
+    )
+    meta_description = models.CharField(
+        max_length=155,
+        blank=True,
+        default="",
+        help_text="Meta / Open Graph description for the section index.",
+    )
+    llms_description = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        help_text="One-line blurb for llms.txt. Defaults to the lede or name.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def seo_description(self):
+        text = (self.meta_description or self.lede or "").strip()
+        if text:
+            return truncate_meta(text)
+        return f"{self.name} — Ramble"
+
+    @property
+    def llms_blurb(self):
+        return (self.llms_description or self.lede or self.name).strip()
+
+    def get_absolute_url(self):
+        from django.urls import reverse
+
+        # Same single-segment path as main blog posts; root_slug disambiguates.
+        return reverse("notes:blog_detail", kwargs={"slug": self.slug})
+
+    def get_edit_url(self):
+        from django.urls import reverse
+
+        return reverse("notes:section_edit", kwargs={"section_slug": self.slug})
+
+
 class BlogPost(models.Model):
     """Public article; only superusers can create or edit."""
 
-    class Section(models.TextChoices):
-        BLOG = "", "Blog"
-        CELEBRANTS = "celebrants", "Celebrants"
+    # Empty string = main Blog (/slug/). Any other value must match BlogSection.slug.
+    BLOG_SECTION = ""
 
     title = models.CharField(
         max_length=200,
@@ -176,11 +233,10 @@ class BlogPost(models.Model):
     )
     section = models.CharField(
         max_length=32,
-        choices=Section.choices,
-        default=Section.BLOG,
+        default=BLOG_SECTION,
         blank=True,
         db_index=True,
-        help_text="Blog posts live at /slug/. Celebrants at /celebrants/slug/.",
+        help_text="Blank for main Blog (/slug/). Otherwise a BlogSection slug (/section/slug/).",
     )
     excerpt = models.TextField(
         blank=True,
@@ -239,23 +295,52 @@ class BlogPost(models.Model):
             return truncate_meta(text)
         return f"{self.title} — Ramble"
 
+    def get_section_display(self):
+        if not self.section:
+            return "Blog"
+        cached = getattr(self, "_section_name", None)
+        if cached is not None:
+            return cached
+        name = (
+            BlogSection.objects.filter(slug=self.section)
+            .values_list("name", flat=True)
+            .first()
+        )
+        return name or self.section
+
     def get_absolute_url(self):
         from django.urls import reverse
 
-        if self.section == self.Section.CELEBRANTS:
-            return reverse("notes:celebrants_detail", kwargs={"slug": self.slug})
+        if self.section:
+            return reverse(
+                "notes:section_detail",
+                kwargs={"section_slug": self.section, "slug": self.slug},
+            )
         return reverse("notes:blog_detail", kwargs={"slug": self.slug})
 
     def get_edit_url(self):
         from django.urls import reverse
 
-        if self.section == self.Section.CELEBRANTS:
-            return reverse("notes:celebrants_edit", kwargs={"slug": self.slug})
+        if self.section:
+            return reverse(
+                "notes:section_edit_post",
+                kwargs={"section_slug": self.section, "slug": self.slug},
+            )
         return reverse("notes:blog_edit", kwargs={"slug": self.slug})
 
     def get_delete_url(self):
         from django.urls import reverse
 
-        if self.section == self.Section.CELEBRANTS:
-            return reverse("notes:celebrants_delete", kwargs={"slug": self.slug})
+        if self.section:
+            return reverse(
+                "notes:section_delete_post",
+                kwargs={"section_slug": self.section, "slug": self.slug},
+            )
         return reverse("notes:blog_delete", kwargs={"slug": self.slug})
+
+    def get_section_index_url(self):
+        from django.urls import reverse
+
+        if self.section:
+            return reverse("notes:blog_detail", kwargs={"slug": self.section})
+        return reverse("notes:blog")

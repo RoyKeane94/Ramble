@@ -2722,6 +2722,37 @@ a.album-chip:focus-visible {
   flex-wrap: wrap;
 }
 
+.blog-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.blog-section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.blog-section-row:hover .blog-index-title {
+  text-decoration: underline;
+}
+
+.blog-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.blog-section-actions form {
+  margin: 0;
+}
+
 .blog-lede {
   margin-bottom: 0;
   max-width: 36rem;

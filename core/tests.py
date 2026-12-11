@@ -16,7 +16,7 @@ from django.utils import timezone
 from config.settings import _admin_url
 from core.blog import render_blog_body
 from core.middleware import CanonicalHostRedirectMiddleware, SecurityHeadersMiddleware
-from core.models import BlogPost, TrafficHit
+from core.models import BlogPost, BlogSection, TrafficHit
 from core.traffic import (
     format_ago,
     format_stay,
@@ -1014,7 +1014,7 @@ class BlogPostTests(TestCase):
         )
         self.assertEqual(create.status_code, 302)
         post = BlogPost.objects.get(slug="after-the-family-meeting")
-        self.assertEqual(post.section, BlogPost.Section.CELEBRANTS)
+        self.assertEqual(post.section, "celebrants")
         self.assertEqual(post.get_absolute_url(), "/celebrants/after-the-family-meeting/")
         self.assertEqual(create["Location"], post.get_absolute_url())
 
@@ -1055,3 +1055,63 @@ class BlogPostTests(TestCase):
         self.assertIn("/celebrants/", llms)
         self.assertIn("/celebrants/after-the-family-meeting/", llms)
         self.assertIn("After the family meeting, talk it through", llms)
+
+    def test_create_section_and_assign_post(self):
+        self.client.force_login(self.superuser)
+        create_section = self.client.post(
+            reverse("notes:section_create"),
+            {
+                "name": "Founders",
+                "slug": "founders",
+                "lede": "Notes for founders.",
+                "meta_description": "Talk product ideas through. Always your words.",
+                "llms_description": "Articles for founders and makers",
+            },
+        )
+        self.assertEqual(create_section.status_code, 302)
+        section = BlogSection.objects.get(slug="founders")
+        self.assertEqual(section.name, "Founders")
+
+        index = self.client.get(section.get_absolute_url())
+        self.assertEqual(index.status_code, 200)
+        self.assertContains(index, "Founders")
+        self.assertContains(index, "Notes for founders.")
+
+        create_post = self.client.post(
+            reverse("notes:blog_create"),
+            {
+                "title": "Talk the pitch through",
+                "heading": "Talk the pitch through",
+                "slug": "talk-the-pitch-through",
+                "section": "founders",
+                "excerpt": "",
+                "meta_description": "Capture the pitch while it is fresh.",
+                "seo_notes": "",
+                "body": "Say it out loud first.",
+                "is_published": "on",
+            },
+        )
+        self.assertEqual(create_post.status_code, 302)
+        post = BlogPost.objects.get(slug="talk-the-pitch-through")
+        self.assertEqual(post.section, "founders")
+        self.assertEqual(post.get_absolute_url(), "/founders/talk-the-pitch-through/")
+        self.assertEqual(create_post["Location"], post.get_absolute_url())
+
+        detail = self.client.get(post.get_absolute_url())
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "Talk the pitch through")
+        self.assertContains(detail, "← Founders")
+
+        self.client.logout()
+        public_blog = self.client.get(reverse("notes:blog"))
+        self.assertNotContains(public_blog, "Talk the pitch through")
+        public_section = self.client.get("/founders/")
+        self.assertContains(public_section, "Talk the pitch through")
+
+        sitemap = self.client.get("/sitemap.xml").content.decode()
+        self.assertIn("/founders/", sitemap)
+        self.assertIn("/founders/talk-the-pitch-through/", sitemap)
+
+        llms = self.client.get("/llms.txt").content.decode()
+        self.assertIn("/founders/", llms)
+        self.assertIn("Articles for founders and makers", llms)

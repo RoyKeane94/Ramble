@@ -4,15 +4,16 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.views.decorators.http import require_POST
 
 from .error_pages import render_error_page
-from .forms import BlogPostForm, SupportRequestForm
+from .forms import BlogPostForm, BlogSectionForm, SupportRequestForm
 from .logging import log_web_error
-from .models import BlogPost
+from .models import BlogPost, BlogSection
 from .public_urls import public_absolute_url
 
 # Browsers/bots probe these at the site root; don't spam ErrorLog when they 404.
@@ -110,7 +111,7 @@ def robots_txt(request):
         "Allow: /terms/",
         "Allow: /support/",
         "Allow: /blog/",
-        "Allow: /celebrants/",
+        *[f"Allow: /{slug}/" for slug in BlogSection.objects.values_list("slug", flat=True)],
         "Allow: /signup/",
         "Allow: /login/",
     ]
@@ -185,13 +186,19 @@ def sitemap_xml(request):
     published = list(
         BlogPost.objects.filter(is_published=True).exclude(published_at=None)
     )
-    if any(post.section == BlogPost.Section.CELEBRANTS for post in published):
-        celebrants_lastmod = max(
+    section_slugs = {
+        slug
+        for slug in BlogSection.objects.values_list("slug", flat=True)
+    }
+    for section_slug in sorted(section_slugs):
+        section_posts = [p for p in published if p.section == section_slug]
+        if not section_posts:
+            continue
+        lastmod = max(
             (post.updated_at or post.published_at).date().isoformat()
-            for post in published
-            if post.section == BlogPost.Section.CELEBRANTS
+            for post in section_posts
         )
-        pages.append(("/celebrants/", celebrants_lastmod))
+        pages.append((f"/{section_slug}/", lastmod))
     url_entries = []
     for path, lastmod in pages:
         loc = public_absolute_url(path, request)
@@ -234,20 +241,31 @@ def llms_txt(request):
             ).exclude(published_at=None)
         ]
 
-    blog_posts = _post_entries(BlogPost.Section.BLOG)
-    celebrants_posts = _post_entries(BlogPost.Section.CELEBRANTS)
+    blog_posts = _post_entries(BlogPost.BLOG_SECTION)
+    sections = []
+    for section in BlogSection.objects.order_by("name"):
+        posts = _post_entries(section.slug)
+        if not posts:
+            continue
+        sections.append(
+            {
+                "name": section.name,
+                "url": public_absolute_url(section.get_absolute_url(), request),
+                "description": section.llms_blurb,
+                "posts": posts,
+            }
+        )
     return render(
         request,
         "llms.txt",
         {
             "blog_posts": blog_posts,
+            "sections": sections,
             "home": public_absolute_url("/", request),
             "privacy": public_absolute_url("/privacy/", request),
             "terms": public_absolute_url("/terms/", request),
             "support": public_absolute_url("/support/", request),
             "blog": public_absolute_url("/blog/", request),
-            "celebrants": public_absolute_url("/celebrants/", request),
-            "celebrants_posts": celebrants_posts,
             "signup": public_absolute_url("/signup/", request),
             "login": public_absolute_url("/login/", request),
             "app_store": getattr(
@@ -306,15 +324,30 @@ def _drafts_for_section(request, section):
     return []
 
 
+def _attach_section_labels(posts):
+    """Avoid N+1 when the editor list shows section names."""
+    posts = list(posts)
+    slugs = {post.section for post in posts if post.section}
+    if not slugs:
+        return posts
+    names = dict(
+        BlogSection.objects.filter(slug__in=slugs).values_list("slug", "name")
+    )
+    for post in posts:
+        if post.section:
+            post._section_name = names.get(post.section, post.section)
+    return posts
+
+
 def blog_list(request):
     # Public blog index is blog-section only. Superusers see every article
-    # (including Celebrants) so SEO and copy are all managed from Blog.
+    # (including section posts) so SEO and copy are all managed from Blog.
     is_editor = request.user.is_authenticated and request.user.is_superuser
     if is_editor:
-        posts = BlogPost.objects.filter(is_published=True)
-        drafts = list(BlogPost.objects.filter(is_published=False))
+        posts = _attach_section_labels(BlogPost.objects.filter(is_published=True))
+        drafts = _attach_section_labels(BlogPost.objects.filter(is_published=False))
     else:
-        posts = _posts_for_section(BlogPost.Section.BLOG)
+        posts = _posts_for_section(BlogPost.BLOG_SECTION)
         drafts = []
     return render(
         request,
@@ -328,17 +361,23 @@ def blog_list(request):
     )
 
 
-def celebrants_list(request):
-    section = BlogPost.Section.CELEBRANTS
+def section_list(request, section_slug):
+    section = get_object_or_404(BlogSection, slug=section_slug)
     return render(
         request,
-        "pages/celebrants_list.html",
+        "pages/section_list.html",
         {
-            "posts": _posts_for_section(section),
-            "drafts": _drafts_for_section(request, section),
+            "blog_section": section,
+            "posts": _posts_for_section(section.slug),
+            "drafts": _drafts_for_section(request, section.slug),
             "nav_section": "blog",
         },
     )
+
+
+# Keep the old celebrants name for reverse() / bookmarks.
+def celebrants_list(request):
+    return section_list(request, "celebrants")
 
 
 def _article_detail(request, slug, *, section):
@@ -346,22 +385,40 @@ def _article_detail(request, slug, *, section):
     if not post.is_published:
         if not (request.user.is_authenticated and request.user.is_superuser):
             raise Http404()
+    section_obj = None
+    if post.section:
+        section_obj = BlogSection.objects.filter(slug=post.section).first()
+        if section_obj:
+            post._section_name = section_obj.name
     return render(
         request,
         "pages/blog_detail.html",
         {
             "post": post,
+            "blog_section": section_obj,
             "nav_section": "blog",
         },
     )
 
 
+def root_slug(request, slug):
+    """Single path segment: a section index, or a main-blog post."""
+    if BlogSection.objects.filter(slug=slug).exists():
+        return section_list(request, slug)
+    return _article_detail(request, slug, section=BlogPost.BLOG_SECTION)
+
+
 def blog_detail(request, slug):
-    return _article_detail(request, slug, section=BlogPost.Section.BLOG)
+    return _article_detail(request, slug, section=BlogPost.BLOG_SECTION)
+
+
+def section_detail(request, section_slug, slug):
+    get_object_or_404(BlogSection, slug=section_slug)
+    return _article_detail(request, slug, section=section_slug)
 
 
 def celebrants_detail(request, slug):
-    return _article_detail(request, slug, section=BlogPost.Section.CELEBRANTS)
+    return section_detail(request, "celebrants", slug)
 
 
 def _is_draft_save(request):
@@ -372,8 +429,8 @@ def _is_draft_save(request):
 def blog_create(request):
     _require_superuser(request)
     initial = {}
-    default_section = request.GET.get("section")
-    if default_section in {choice.value for choice in BlogPost.Section}:
+    default_section = (request.GET.get("section") or "").strip()
+    if default_section and BlogSection.objects.filter(slug=default_section).exists():
         initial["section"] = default_section
     form = BlogPostForm(initial=initial)
     if request.method == "POST":
@@ -427,12 +484,18 @@ def _article_edit(request, slug, *, section):
 
 @login_required
 def blog_edit(request, slug):
-    return _article_edit(request, slug, section=BlogPost.Section.BLOG)
+    return _article_edit(request, slug, section=BlogPost.BLOG_SECTION)
+
+
+@login_required
+def section_edit_post(request, section_slug, slug):
+    get_object_or_404(BlogSection, slug=section_slug)
+    return _article_edit(request, slug, section=section_slug)
 
 
 @login_required
 def celebrants_edit(request, slug):
-    return _article_edit(request, slug, section=BlogPost.Section.CELEBRANTS)
+    return section_edit_post(request, "celebrants", slug)
 
 
 def _article_delete(request, slug, *, section, list_redirect):
@@ -447,7 +510,19 @@ def _article_delete(request, slug, *, section, list_redirect):
 @require_POST
 def blog_delete(request, slug):
     return _article_delete(
-        request, slug, section=BlogPost.Section.BLOG, list_redirect="notes:blog"
+        request, slug, section=BlogPost.BLOG_SECTION, list_redirect="notes:blog"
+    )
+
+
+@login_required
+@require_POST
+def section_delete_post(request, section_slug, slug):
+    get_object_or_404(BlogSection, slug=section_slug)
+    return _article_delete(
+        request,
+        slug,
+        section=section_slug,
+        list_redirect=f"/{section_slug}/",
     )
 
 
@@ -457,6 +532,91 @@ def celebrants_delete(request, slug):
     return _article_delete(
         request,
         slug,
-        section=BlogPost.Section.CELEBRANTS,
+        section="celebrants",
         list_redirect="notes:celebrants",
     )
+
+
+@login_required
+def section_manage_list(request):
+    _require_superuser(request)
+    sections = list(BlogSection.objects.order_by("name"))
+    counts = {
+        row["section"]: row["n"]
+        for row in BlogPost.objects.exclude(section="")
+        .values("section")
+        .annotate(n=Count("id"))
+    }
+    for section in sections:
+        section.post_count = counts.get(section.slug, 0)
+    return render(
+        request,
+        "pages/section_manage_list.html",
+        {
+            "sections": sections,
+            "nav_section": "blog",
+        },
+    )
+
+
+@login_required
+def section_create(request):
+    _require_superuser(request)
+    form = BlogSectionForm()
+    if request.method == "POST":
+        form = BlogSectionForm(request.POST)
+        if form.is_valid():
+            section = form.save()
+            messages.success(request, f"Section “{section.name}” created.")
+            return redirect("notes:section_manage")
+    return render(
+        request,
+        "pages/section_edit.html",
+        {
+            "form": form,
+            "editing": None,
+            "nav_section": "blog",
+        },
+    )
+
+
+@login_required
+def section_edit(request, section_slug):
+    _require_superuser(request)
+    section = get_object_or_404(BlogSection, slug=section_slug)
+    old_slug = section.slug
+    form = BlogSectionForm(instance=section)
+    if request.method == "POST":
+        form = BlogSectionForm(request.POST, instance=section)
+        if form.is_valid():
+            section = form.save()
+            if section.slug != old_slug:
+                BlogPost.objects.filter(section=old_slug).update(section=section.slug)
+            messages.success(request, f"Section “{section.name}” updated.")
+            return redirect("notes:section_manage")
+    return render(
+        request,
+        "pages/section_edit.html",
+        {
+            "form": form,
+            "editing": section,
+            "nav_section": "blog",
+        },
+    )
+
+
+@login_required
+@require_POST
+def section_delete(request, section_slug):
+    _require_superuser(request)
+    section = get_object_or_404(BlogSection, slug=section_slug)
+    if BlogPost.objects.filter(section=section.slug).exists():
+        messages.error(
+            request,
+            f"Move or delete posts in “{section.name}” before deleting the section.",
+        )
+        return redirect("notes:section_manage")
+    name = section.name
+    section.delete()
+    messages.success(request, f"Section “{name}” deleted.")
+    return redirect("notes:section_manage")

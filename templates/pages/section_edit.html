@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}{% if editing %}Edit section{% else %}New section{% endif %} · Ramble{% endblock %}
+{% block body_class %}is-landing-page{% endblock %}
+{% block body_attrs %} data-app-page="blog" data-app-shutter="off"{% endblock %}
+{% block app_title %}{% if editing %}Edit section{% else %}New section{% endif %}{% endblock %}
+{% block app_trailing %}
+  <a class="app-done" href="{% url 'notes:section_manage' %}">Cancel</a>
+{% endblock %}
+
+{% block content %}
+<div class="shell shell-wide">
+  <header class="page-head desktop-chrome">
+    <h1 class="page-title">{% if editing %}Edit section{% else %}New section{% endif %}</h1>
+    <p class="legal-lede blog-lede">Name and URL slug for a public section. Posts assigned here live at /slug/post-slug/.</p>
+  </header>
+
+  {% for message in messages %}
+  <p class="support-ok" role="status">{{ message }}</p>
+  {% endfor %}
+
+  <form
+    method="post"
+    action="{% if editing %}{{ editing.get_edit_url }}{% else %}{% url 'notes:section_create' %}{% endif %}"
+    class="blog-form"
+    novalidate
+  >
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="blog-form-errors" role="alert">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    {% for field in form %}
+    <label class="blog-field">
+      <span class="blog-label">{{ field.label }}</span>
+      {{ field }}
+      {% if field.help_text %}
+      <span class="blog-help">{{ field.help_text }}</span>
+      {% endif %}
+      {% if field.errors %}
+      <span class="blog-field-error">{{ field.errors|striptags }}</span>
+      {% endif %}
+    </label>
+    {% endfor %}
+
+    <div class="blog-form-actions">
+      <a class="btn btn-ghost" href="{% url 'notes:section_manage' %}">Cancel</a>
+      <button type="submit" class="btn btn-primary">
+        {% if editing %}Save section{% else %}Create section{% endif %}
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}
