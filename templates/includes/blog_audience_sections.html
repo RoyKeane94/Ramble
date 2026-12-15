@@ -1,0 +1,14 @@
+{% if audience_sections %}
+<section class="blog-audience" aria-labelledby="blog-audience-title">
+  <h2 id="blog-audience-title" class="blog-audience-title">See how people are using it</h2>
+  <ul class="blog-audience-list">
+    {% for section in audience_sections %}
+    <li class="blog-audience-item">
+      <a class="blog-audience-link" href="{{ section.get_absolute_url }}">
+        <span class="blog-audience-name">{{ section.name }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

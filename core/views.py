@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -15,6 +16,8 @@ from .forms import BlogPostForm, BlogSectionForm, SupportRequestForm
 from .logging import log_web_error
 from .models import BlogPost, BlogSection
 from .public_urls import public_absolute_url
+
+BLOG_PAGE_SIZE = 10
 
 # Browsers/bots probe these at the site root; don't spam ErrorLog when they 404.
 _NOISE_404_PATHS = frozenset(
@@ -339,38 +342,63 @@ def _attach_section_labels(posts):
     return posts
 
 
+def audience_sections(*, exclude_slug=""):
+    """Public sections that have at least one published post."""
+    slugs = (
+        BlogPost.objects.filter(is_published=True)
+        .exclude(section="")
+        .values_list("section", flat=True)
+        .distinct()
+    )
+    qs = BlogSection.objects.filter(slug__in=slugs).order_by("name")
+    if exclude_slug:
+        qs = qs.exclude(slug=exclude_slug)
+    return list(qs)
+
+
+def _paginate_posts(request, queryset):
+    page_obj = Paginator(queryset, BLOG_PAGE_SIZE).get_page(request.GET.get("page"))
+    return page_obj, _attach_section_labels(page_obj.object_list)
+
+
 def blog_list(request):
-    # Public blog index is blog-section only. Superusers see every article
-    # (including section posts) so SEO and copy are all managed from Blog.
+    # Blog index lists every published post (main blog + section articles).
     is_editor = request.user.is_authenticated and request.user.is_superuser
-    if is_editor:
-        posts = _attach_section_labels(BlogPost.objects.filter(is_published=True))
-        drafts = _attach_section_labels(BlogPost.objects.filter(is_published=False))
-    else:
-        posts = _posts_for_section(BlogPost.BLOG_SECTION)
-        drafts = []
+    page_obj, posts = _paginate_posts(
+        request, BlogPost.objects.filter(is_published=True)
+    )
+    drafts = (
+        _attach_section_labels(BlogPost.objects.filter(is_published=False))
+        if is_editor
+        else []
+    )
     return render(
         request,
         "pages/blog_list.html",
         {
             "posts": posts,
+            "page_obj": page_obj,
             "drafts": drafts,
             "nav_section": "blog",
-            "show_section_labels": is_editor,
+            "show_section_labels": True,
+            "audience_sections": audience_sections(),
         },
     )
 
 
 def section_list(request, section_slug):
     section = get_object_or_404(BlogSection, slug=section_slug)
+    page_obj, posts = _paginate_posts(request, _posts_for_section(section.slug))
     return render(
         request,
         "pages/section_list.html",
         {
             "blog_section": section,
-            "posts": _posts_for_section(section.slug),
+            "posts": posts,
+            "page_obj": page_obj,
             "drafts": _drafts_for_section(request, section.slug),
             "nav_section": "blog",
+            "audience_sections": audience_sections(exclude_slug=section.slug),
         },
     )
 
@@ -397,6 +425,9 @@ def _article_detail(request, slug, *, section):
             "post": post,
             "blog_section": section_obj,
             "nav_section": "blog",
+            "audience_sections": audience_sections(
+                exclude_slug=post.section or ""
+            ),
         },
     )
 

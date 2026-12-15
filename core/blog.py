@@ -256,6 +256,59 @@ def post_structured_data(post) -> dict:
     return data
 
 
+def homepage_structured_data(*, app_store_url: str = "") -> list[dict]:
+    """schema.org Organization, WebSite and SoftwareApplication for the homepage."""
+    from django.conf import settings
+
+    home = public_absolute_url("/")
+    logo = public_absolute_url(static("img/og-image.png"))
+    store = (app_store_url or getattr(settings, "APP_STORE_URL", "") or "").strip()
+    description = (
+        "Just talk. Ramble keeps your words, just without the filler. "
+        "Read them any time on your phone or laptop."
+    )
+    organization = {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "Ramble",
+        "url": home,
+        "logo": logo,
+        "description": description,
+    }
+    if store:
+        organization["sameAs"] = [store]
+    website = {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Ramble",
+        "url": home,
+        "description": description,
+        "inLanguage": "en-GB",
+        "publisher": {"@type": "Organization", "name": "Ramble", "url": home},
+    }
+    blocks = [organization, website]
+    if store:
+        blocks.append(
+            {
+                "@context": "https://schema.org",
+                "@type": "SoftwareApplication",
+                "name": "Ramble",
+                "applicationCategory": "UtilitiesApplication",
+                "operatingSystem": "iOS",
+                "url": home,
+                "description": description,
+                "offers": {
+                    "@type": "Offer",
+                    "price": "9.99",
+                    "priceCurrency": "GBP",
+                    "url": store,
+                },
+                "downloadUrl": store,
+            }
+        )
+    return blocks
+
+
 def _json_for_script(data: dict) -> str:
     """JSON safe to place inside a <script type="application/ld+json"> tag."""
     text = json.dumps(data, ensure_ascii=False)
@@ -278,3 +331,35 @@ def post_json_ld_blocks(post) -> list[str]:
             )
         )
     return blocks
+
+
+def homepage_json_ld_blocks(*, app_store_url: str = "") -> list[str]:
+    """JSON-LD strings for the homepage Organization, WebSite and app markup."""
+    return [
+        _json_for_script(block)
+        for block in homepage_structured_data(app_store_url=app_store_url)
+    ]
+
+
+_BROKEN_SPEECH_PATH = "/speech-to-text-that-keeps-your-words/"
+_LIVE_SPEECH_PATH = "/speech-to-text-for-writers/"
+_BROKEN_SPEECH_URLS = (
+    f"https://yourramble.com{_BROKEN_SPEECH_PATH}",
+    f"https://www.yourramble.com{_BROKEN_SPEECH_PATH}",
+    f"http://yourramble.com{_BROKEN_SPEECH_PATH}",
+    f"http://www.yourramble.com{_BROKEN_SPEECH_PATH}",
+    _BROKEN_SPEECH_PATH,
+)
+_LIVE_SPEECH_URL = f"https://yourramble.com{_LIVE_SPEECH_PATH}"
+
+
+def rewrite_broken_speech_to_text_links(body: str) -> str:
+    """Point retired /speech-to-text-that-keeps-your-words/ links at the live writers post."""
+    updated = body or ""
+    for old in _BROKEN_SPEECH_URLS:
+        replacement = _LIVE_SPEECH_URL if old.startswith("http") else _LIVE_SPEECH_PATH
+        updated = updated.replace(old, replacement)
+    return updated.replace(
+        "/speech-to-text-that-keeps-your-words)",
+        f"{_LIVE_SPEECH_PATH})",
+    )

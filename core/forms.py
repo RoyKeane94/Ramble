@@ -70,10 +70,13 @@ class SupportRequestForm(forms.ModelForm):
         fields = ("email", "topic", "message")
 
 
+NEW_SECTION_CHOICE = "__new__"
+
+
 def blog_section_choices():
-    """(slug, name) choices for the post form, including main Blog."""
+    """(slug, name) choices for the post form, including main Blog and New section…"""
     rows = list(BlogSection.objects.order_by("name").values_list("slug", "name"))
-    return [("", "Blog"), *rows]
+    return [("", "Blog"), *rows, (NEW_SECTION_CHOICE, "New section…")]
 
 
 def reserved_root_slugs():
@@ -223,7 +226,9 @@ class BlogPostForm(forms.ModelForm):
                     "spellcheck": "false",
                 }
             ),
-            "section": forms.Select(attrs={**BLOG_FIELD_ATTRS}),
+            "section": forms.Select(
+                attrs={**BLOG_FIELD_ATTRS, "data-section-select": "1"}
+            ),
             "excerpt": forms.Textarea(
                 attrs={
                     **BLOG_FIELD_ATTRS,
@@ -267,10 +272,24 @@ class BlogPostForm(forms.ModelForm):
             "is_published": forms.CheckboxInput(attrs={"class": "blog-checkbox"}),
         }
 
+    new_section_name = forms.CharField(
+        required=False,
+        label="New section name",
+        widget=forms.TextInput(
+            attrs={
+                **BLOG_FIELD_ATTRS,
+                "placeholder": "e.g. Estate agents",
+                "data-new-section-name": "1",
+            }
+        ),
+        help_text="Only needed when Section is “New section…”. Creates /your-slug/.",
+    )
+
     def __init__(self, *args, as_draft=False, **kwargs):
         """``as_draft`` saves the post unpublished and lets the body be empty."""
         super().__init__(*args, **kwargs)
         self.as_draft = as_draft
+        self._pending_section = None
         self.fields["slug"].required = False
         self.fields["heading"].required = False
         self.fields["excerpt"].required = False
@@ -279,8 +298,24 @@ class BlogPostForm(forms.ModelForm):
         self.fields["is_published"].required = False
         self.fields["section"].required = False
         self.fields["section"].choices = blog_section_choices()
+        self.fields["new_section_name"].required = False
         if as_draft:
             self.fields["body"].required = False
+        self.order_fields(
+            [
+                "title",
+                "heading",
+                "byline",
+                "slug",
+                "section",
+                "new_section_name",
+                "excerpt",
+                "meta_description",
+                "seo_notes",
+                "body",
+                "is_published",
+            ]
+        )
 
     def clean_title(self):
         title = (self.cleaned_data.get("title") or "").strip()
@@ -314,13 +349,56 @@ class BlogPostForm(forms.ModelForm):
             return False
         return bool(self.cleaned_data.get("is_published"))
 
+    def clean_new_section_name(self):
+        return (self.cleaned_data.get("new_section_name") or "").strip()
+
     def clean_section(self):
         section = (self.cleaned_data.get("section") or "").strip()
         if not section:
             return BlogPost.BLOG_SECTION
+        if section == NEW_SECTION_CHOICE:
+            return NEW_SECTION_CHOICE
         if not BlogSection.objects.filter(slug=section).exists():
             raise forms.ValidationError("Choose a valid section.")
         return section
+
+    def clean(self):
+        cleaned = super().clean()
+        section = cleaned.get("section")
+        if section != NEW_SECTION_CHOICE:
+            return cleaned
+
+        name = cleaned.get("new_section_name") or ""
+        if not name:
+            self.add_error("new_section_name", "Add a name for the new section.")
+            return cleaned
+
+        slug = slugify(name)[:32]
+        slug = re.sub(r"[^a-z0-9_-]+", "-", slug).strip("-")[:32]
+        if not slug:
+            self.add_error(
+                "new_section_name",
+                "Use letters or numbers so we can make a URL slug.",
+            )
+            return cleaned
+
+        reserved = set(BLOG_RESERVED_SLUGS) | set(
+            BlogSection.objects.values_list("slug", flat=True)
+        )
+        if self.instance and self.instance.pk and self.instance.section:
+            reserved.discard(self.instance.section)
+        if slug in reserved or BlogPost.objects.filter(
+            slug=slug, section=BlogPost.BLOG_SECTION
+        ).exists():
+            self.add_error(
+                "new_section_name",
+                "That section URL is already taken or reserved. Choose another name.",
+            )
+            return cleaned
+
+        self._pending_section = {"name": name, "slug": slug}
+        cleaned["section"] = slug
+        return cleaned
 
     def clean_slug(self):
         slug = (self.cleaned_data.get("slug") or "").strip().lower()
@@ -331,6 +409,9 @@ class BlogPostForm(forms.ModelForm):
         if not slug:
             raise forms.ValidationError("Add a slug, or a title to derive one.")
         section = (self.data.get("section") or "").strip()
+        if section == NEW_SECTION_CHOICE:
+            # New section slug is validated in clean(); root reserved check does not apply.
+            section = "pending"
         # Root posts must not collide with app paths or section indexes.
         if not section and slug in reserved_root_slugs():
             raise forms.ValidationError("That URL is reserved. Choose another slug.")
@@ -344,6 +425,15 @@ class BlogPostForm(forms.ModelForm):
         return slug
 
     def save(self, commit=True):
+        pending = self._pending_section
+        if pending and not BlogSection.objects.filter(slug=pending["slug"]).exists():
+            BlogSection.objects.create(
+                name=pending["name"],
+                slug=pending["slug"],
+                lede="",
+                meta_description="",
+                llms_description="",
+            )
         post = super().save(commit=False)
         if post.is_published and post.published_at is None:
             post.published_at = timezone.now()

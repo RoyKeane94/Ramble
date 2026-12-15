@@ -32,7 +32,10 @@
     {% endif %}
 
     {% for field in form %}
-    <label class="blog-field{% if field.name == 'is_published' %} blog-field-check{% endif %}">
+    <label
+      class="blog-field{% if field.name == 'is_published' %} blog-field-check{% endif %}{% if field.name == 'new_section_name' %} blog-field-new-section{% endif %}"
+      {% if field.name == 'new_section_name' %}data-new-section-field hidden{% endif %}
+    >
       {% if field.name == 'is_published' %}
       <span class="blog-check-row">
         {{ field }}
@@ -79,13 +82,28 @@
 (function () {
   var field = document.getElementById("id_meta_description");
   var count = document.querySelector("[data-meta-count]");
-  if (!field || !count) return;
-  function update() {
-    var n = (field.value || "").length;
-    count.textContent = n + " / 155 characters";
+  if (field && count) {
+    function update() {
+      var n = (field.value || "").length;
+      count.textContent = n + " / 155 characters";
+    }
+    field.addEventListener("input", update);
+    update();
   }
-  field.addEventListener("input", update);
-  update();
+
+  var section = document.querySelector("[data-section-select]");
+  var newSectionField = document.querySelector("[data-new-section-field]");
+  if (!section || !newSectionField) return;
+  function syncNewSection() {
+    var show = section.value === "__new__";
+    newSectionField.hidden = !show;
+    if (!show) {
+      var input = newSectionField.querySelector("input");
+      if (input) input.value = "";
+    }
+  }
+  section.addEventListener("change", syncNewSection);
+  syncNewSection();
 })();
 </script>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static blog_extras %}
 
 {% block html_lang %}en-GB{% endblock %}
 
@@ -16,6 +16,10 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="business-profile-verification" content="vp7k_rWTchYuZ9AKMIXPa1IE_csBIps79vBLN6BKRL8">
 <meta name="msvalidate.01" content="8A4ED22C8E6293D212A2AF28111833FA" />
+{% homepage_jsonld app_store_url as home_jsonld %}
+{% for block in home_jsonld %}
+<script type="application/ld+json">{{ block }}</script>
+{% endfor %}
 {% endblock %}
 
 {% block body_class %}is-landing-page{% endblock %}

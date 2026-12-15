@@ -35,6 +35,8 @@
     </div>
   </header>
 
+  {% include "includes/blog_audience_sections.html" %}
+
   {% if drafts %}
   <section class="blog-drafts" aria-label="Drafts">
     <h2 class="blog-section-label">Drafts</h2>
@@ -58,9 +60,6 @@
       <li class="blog-index-item">
         <a class="blog-index-link" href="{{ post.get_absolute_url }}">
           <span class="blog-index-title">{{ post.display_heading }}</span>
-          {% if post.published_at %}
-          <time class="blog-index-meta" datetime="{{ post.published_at|date:'c' }}">{{ post.published_at|date:"j M Y" }}</time>
-          {% endif %}
           {% if post.excerpt %}
           <span class="blog-index-excerpt">{{ post.excerpt }}</span>
           {% elif post.meta_description %}
@@ -70,6 +69,7 @@
       </li>
       {% endfor %}
     </ul>
+    {% include "includes/blog_pagination.html" %}
     {% else %}
     <p class="blog-empty">
       {% if user.is_superuser %}

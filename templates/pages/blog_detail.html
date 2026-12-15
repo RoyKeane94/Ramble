@@ -44,9 +44,7 @@
       <h1 class="page-title">{{ post.display_heading }}</h1>
       <p class="legal-updated">
         By {{ post.byline_display }}
-        {% if post.published_at %}
-        · <time datetime="{{ post.published_at|date:'c' }}">{{ post.published_at|date:"j F Y" }}</time>
-        {% else %}
+        {% if not post.is_published %}
         · Not published
         {% endif %}
         {% if user.is_superuser %}
@@ -54,6 +52,8 @@
         {% endif %}
       </p>
     </header>
+
+    {% include "includes/blog_audience_sections.html" %}
 
     {% if post.excerpt %}
     <p class="legal-lede">{{ post.excerpt }}</p>

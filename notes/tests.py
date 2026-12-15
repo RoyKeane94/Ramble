@@ -132,6 +132,34 @@ class HomePageTests(SimpleTestCase):
         self.assertContains(response, "og-image.png")
         self.assertContains(response, "7-day free trial, then £9.99 a month.")
 
+    def test_landing_has_organization_website_and_app_json_ld(self):
+        import re
+
+        response = self.client.get(reverse("notes:home"))
+        self.assertEqual(response.status_code, 200)
+        blocks = [
+            json.loads(block)
+            for block in re.findall(
+                r'<script type="application/ld\+json">(.*?)</script>',
+                response.content.decode(),
+                re.S,
+            )
+        ]
+        types = {block["@type"] for block in blocks}
+        self.assertEqual(types, {"Organization", "WebSite", "SoftwareApplication"})
+        organization = next(block for block in blocks if block["@type"] == "Organization")
+        self.assertEqual(organization["name"], "Ramble")
+        self.assertTrue(organization["url"].endswith("/"))
+        self.assertIn("og-image.png", organization["logo"])
+        self.assertEqual(organization["sameAs"], [settings.APP_STORE_URL])
+        website = next(block for block in blocks if block["@type"] == "WebSite")
+        self.assertEqual(website["name"], "Ramble")
+        self.assertEqual(website["inLanguage"], "en-GB")
+        app = next(block for block in blocks if block["@type"] == "SoftwareApplication")
+        self.assertEqual(app["operatingSystem"], "iOS")
+        self.assertEqual(app["downloadUrl"], settings.APP_STORE_URL)
+        self.assertEqual(app["offers"]["priceCurrency"], "GBP")
+
     def test_public_pages_include_social_meta(self):
         for path in ("/privacy/", "/terms/", "/support/", "/signup/"):
             response = self.client.get(path)

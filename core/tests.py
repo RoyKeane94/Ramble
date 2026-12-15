@@ -14,7 +14,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from config.settings import _admin_url
-from core.blog import render_blog_body
+from core.blog import (
+    homepage_structured_data,
+    render_blog_body,
+    rewrite_broken_speech_to_text_links,
+)
 from core.middleware import CanonicalHostRedirectMiddleware, SecurityHeadersMiddleware
 from core.models import BlogPost, BlogSection, TrafficHit
 from core.traffic import (
@@ -925,6 +929,29 @@ class BlogPostTests(TestCase):
         self.assertNotIn("/secret-draft/", body)
         self.assertNotIn("/blog/hello-ramble/", body)
 
+    def test_fix_broken_speech_to_text_links_rewrites_absolute_and_relative(self):
+        body = (
+            "See [Speech to text that keeps your words]"
+            "(https://yourramble.com/speech-to-text-that-keeps-your-words/) "
+            "and also [/speech-to-text-that-keeps-your-words/]"
+            "(/speech-to-text-that-keeps-your-words/)."
+        )
+        updated = rewrite_broken_speech_to_text_links(body)
+        self.assertNotIn("speech-to-text-that-keeps-your-words", updated)
+        self.assertIn("https://yourramble.com/speech-to-text-for-writers/", updated)
+        self.assertIn("/speech-to-text-for-writers/", updated)
+        html = render_blog_body(updated)
+        self.assertIn("/speech-to-text-for-writers/", html)
+        self.assertNotIn("speech-to-text-that-keeps-your-words", html)
+
+    def test_homepage_structured_data_includes_organization_and_app(self):
+        store = "https://apps.apple.com/gb/app/ramble-talk-to-text-notes/id6810091886"
+        blocks = homepage_structured_data(app_store_url=store)
+        types = [block["@type"] for block in blocks]
+        self.assertEqual(types, ["Organization", "WebSite", "SoftwareApplication"])
+        self.assertEqual(blocks[0]["sameAs"], [store])
+        self.assertEqual(blocks[2]["downloadUrl"], store)
+
     def test_anonymous_create_redirects_to_login(self):
         response = self.client.get(reverse("notes:blog_create"))
         self.assertEqual(response.status_code, 302)
@@ -986,7 +1013,89 @@ class BlogPostTests(TestCase):
         self.assertContains(response, "H1")
         self.assertContains(response, "SEO notes")
         self.assertContains(response, "Section")
+        self.assertContains(response, "New section…")
         self.assertContains(response, "id_meta_description")
+        self.assertContains(response, "id_new_section_name")
+
+    def test_create_post_with_inline_new_section(self):
+        self.client.force_login(self.superuser)
+        create = self.client.post(
+            reverse("notes:blog_create"),
+            {
+                "title": "Between viewings",
+                "heading": "",
+                "slug": "between-viewings",
+                "section": "__new__",
+                "new_section_name": "Estate agents",
+                "excerpt": "",
+                "meta_description": "Get notes down between viewings.",
+                "seo_notes": "",
+                "body": "Talk it through in the car.",
+                "is_published": "on",
+            },
+        )
+        self.assertEqual(create.status_code, 302)
+        section = BlogSection.objects.get(slug="estate-agents")
+        self.assertEqual(section.name, "Estate agents")
+        post = BlogPost.objects.get(slug="between-viewings")
+        self.assertEqual(post.section, "estate-agents")
+        self.assertEqual(post.get_absolute_url(), "/estate-agents/between-viewings/")
+
+    def test_blog_and_posts_show_audience_sections(self):
+        BlogSection.objects.get_or_create(
+            slug="celebrants",
+            defaults={
+                "name": "Celebrants",
+                "lede": "Talk the ceremony through while it is fresh.",
+            },
+        )
+        BlogPost.objects.create(
+            title="After the family meeting",
+            slug="after-the-family-meeting",
+            section="celebrants",
+            body="Talk it through.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+        blog = self.client.get(reverse("notes:blog"))
+        self.assertContains(blog, "See how people are using it")
+        self.assertContains(blog, "Celebrants")
+        self.assertContains(blog, 'href="/celebrants/"')
+        self.assertNotContains(
+            blog, "Talk the ceremony through while it is fresh."
+        )
+
+        detail = self.client.get(self.published.get_absolute_url())
+        self.assertContains(detail, "See how people are using it")
+        self.assertContains(detail, "Celebrants")
+
+    def test_blog_list_paginates_all_published_posts(self):
+        from core.views import BLOG_PAGE_SIZE
+
+        BlogSection.objects.get_or_create(
+            slug="celebrants",
+            defaults={"name": "Celebrants", "lede": ""},
+        )
+        for index in range(BLOG_PAGE_SIZE):
+            BlogPost.objects.create(
+                title=f"Extra post {index}",
+                slug=f"extra-post-{index}",
+                section="celebrants" if index % 2 else "",
+                body="Body.",
+                is_published=True,
+                published_at=timezone.now(),
+            )
+        page_one = self.client.get(reverse("notes:blog"))
+        self.assertEqual(page_one.status_code, 200)
+        self.assertEqual(len(page_one.context["posts"]), BLOG_PAGE_SIZE)
+        self.assertContains(page_one, "1 of 2")
+        self.assertContains(page_one, "Next")
+
+        page_two = self.client.get(reverse("notes:blog") + "?page=2")
+        self.assertEqual(page_two.status_code, 200)
+        self.assertEqual(len(page_two.context["posts"]), 1)
+        self.assertContains(page_two, "Hello Ramble")
+        self.assertContains(page_two, "Previous")
 
     def test_celebrants_article_seo_via_blog_form(self):
         meta = (
@@ -1038,12 +1147,8 @@ class BlogPostTests(TestCase):
 
         self.client.logout()
         public_blog = self.client.get(reverse("notes:blog"))
-        self.assertNotContains(public_blog, "After the family meeting, talk it through")
-
-        self.client.force_login(self.superuser)
-        editor_blog = self.client.get(reverse("notes:blog"))
-        self.assertContains(editor_blog, "After the family meeting, talk it through")
-        self.assertContains(editor_blog, "Celebrants")
+        self.assertContains(public_blog, "After the family meeting, talk it through")
+        self.assertContains(public_blog, "Celebrants")
 
         sitemap = self.client.get("/sitemap.xml").content.decode()
         self.assertIn("/celebrants/", sitemap)
@@ -1104,7 +1209,8 @@ class BlogPostTests(TestCase):
 
         self.client.logout()
         public_blog = self.client.get(reverse("notes:blog"))
-        self.assertNotContains(public_blog, "Talk the pitch through")
+        self.assertContains(public_blog, "Talk the pitch through")
+        self.assertContains(public_blog, "Founders")
         public_section = self.client.get("/founders/")
         self.assertContains(public_section, "Talk the pitch through")
 
