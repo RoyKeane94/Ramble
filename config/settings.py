@@ -243,6 +243,7 @@ REST_FRAMEWORK = {
 
 ASSEMBLYAI_API_KEY = os.environ.get("ASSEMBLYAI_API_KEY", "").strip()
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 # Model IDs are server-owned so they can change without an app release.
 ASSEMBLYAI_BATCH_MODEL = (
     os.environ.get("ASSEMBLYAI_BATCH_MODEL", "universal-3-pro").strip() or "universal-3-pro"
@@ -268,6 +269,10 @@ ASSEMBLYAI_STREAM_TERMINATE_TIMEOUT_SECONDS = float(
 OPENAI_TIDY_MODEL = os.environ.get("OPENAI_TIDY_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
 OPENAI_TRANSCRIBE_MODEL = (
     os.environ.get("OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe").strip() or "gpt-transcribe"
+)
+OPENROUTER_TRANSCRIBE_MODEL = (
+    os.environ.get("OPENROUTER_TRANSCRIBE_MODEL", "microsoft/mai-transcribe-2.5").strip()
+    or "microsoft/mai-transcribe-2.5"
 )
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
 STRIPE_PUBLISHABLE_KEY = os.environ.get("STRIPE_PUBLISHABLE_KEY", "").strip()

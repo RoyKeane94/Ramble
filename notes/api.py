@@ -5,7 +5,13 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .ai_providers import AIProviderError, mint_streaming_token, public_ai_config
+from .ai_providers import (
+    AIProviderError,
+    audio_format_from_upload,
+    mint_streaming_token,
+    public_ai_config,
+    transcribe_openrouter,
+)
 from .develop import DevelopError, develop_note
 from .models import Album, Note
 from .serializers import AlbumSerializer, NoteSerializer
@@ -97,6 +103,24 @@ def transcription_stream_token(request):
             expires_in_seconds=_optional_int("expires_in_seconds"),
             max_session_duration_seconds=_optional_int("max_session_duration_seconds"),
         )
+    except AIProviderError as exc:
+        return Response({"detail": str(exc)}, status=exc.status)
+    return Response(payload)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def transcription_mai(request):
+    """Proxy a comparison take to OpenRouter MAI-Transcribe. Audio is not stored."""
+    audio = request.FILES.get("audio")
+    if audio is None:
+        return Response({"detail": "Audio is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    audio_bytes = audio.read()
+    audio_format = audio_format_from_upload(getattr(audio, "name", ""), audio.content_type or "")
+    try:
+        payload = transcribe_openrouter(audio_bytes, audio_format=audio_format)
     except AIProviderError as exc:
         return Response({"detail": str(exc)}, status=exc.status)
     return Response(payload)

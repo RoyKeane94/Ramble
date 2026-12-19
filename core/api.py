@@ -78,6 +78,7 @@ def report_model_usage(request):
         "assembly_stream",
         "apple_speech",
         "gpt_transcribe",
+        "mai_transcribe",
     } and audio_seconds is None:
         audio_seconds = 0.0
 

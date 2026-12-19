@@ -53,10 +53,13 @@ class Note(models.Model):
     apple_speech_tidied_text = models.TextField(blank=True, default="")
     gpt_realtime_transcript = models.TextField(blank=True, default="")
     gpt_realtime_tidied_text = models.TextField(blank=True, default="")
+    mai_transcript = models.TextField(blank=True, default="")
+    mai_tidied_text = models.TextField(blank=True, default="")
     comparison_pending = models.BooleanField(default=False)
     assembly_transcription_ms = models.PositiveIntegerField(default=0)
     apple_speech_transcription_ms = models.PositiveIntegerField(default=0)
     gpt_realtime_transcription_ms = models.PositiveIntegerField(default=0)
+    mai_transcription_ms = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["-created_at"]
@@ -159,8 +162,10 @@ class Note(models.Model):
             self.comparison_pending
             or (self.apple_speech_tidied_text or "").strip()
             or (self.gpt_realtime_tidied_text or "").strip()
+            or (self.mai_tidied_text or "").strip()
             or (self.apple_speech_transcript or "").strip()
             or (self.gpt_realtime_transcript or "").strip()
+            or (self.mai_transcript or "").strip()
         )
 
     @property
@@ -168,6 +173,7 @@ class Note(models.Model):
         assembly = (self.gpt_tidied_text or "").strip() or (self.display_text or "").strip()
         apple = (self.apple_speech_tidied_text or "").strip() or (self.apple_speech_transcript or "").strip()
         gpt = (self.gpt_realtime_tidied_text or "").strip() or (self.gpt_realtime_transcript or "").strip()
+        mai = (self.mai_tidied_text or "").strip() or (self.mai_transcript or "").strip()
         pending = bool(self.comparison_pending)
         return [
             {
@@ -187,6 +193,12 @@ class Note(models.Model):
                 "text": gpt,
                 "pending": pending and not gpt,
                 "time": _format_transcription_ms(self.gpt_realtime_transcription_ms),
+            },
+            {
+                "title": "MAI-Transcribe 2.5",
+                "text": mai,
+                "pending": pending and not mai,
+                "time": _format_transcription_ms(self.mai_transcription_ms),
             },
         ]
 

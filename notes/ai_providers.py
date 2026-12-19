@@ -1,4 +1,4 @@
-"""Server-owned AssemblyAI / OpenAI configuration and token minting.
+"""Server-owned AssemblyAI / OpenAI / OpenRouter configuration and token minting.
 
 Permanent API keys never leave the server. Clients get model names and
 short-lived AssemblyAI streaming tokens only.
@@ -6,8 +6,10 @@ short-lived AssemblyAI streaming tokens only.
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
+import time
 import urllib.error
 import urllib.request
 
@@ -15,6 +17,8 @@ from django.conf import settings
 
 log = logging.getLogger("ramble.ai_providers")
 
+OPENROUTER_STT_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
+OPENROUTER_MAX_AUDIO_BYTES = 25 * 1024 * 1024
 ASSEMBLY_API_BASE = "https://api.assemblyai.com"
 ASSEMBLY_TOKEN_URL = "https://token.assemblyai.com/v1/token"
 ASSEMBLY_STREAMING_WS = "wss://streaming.assemblyai.com/v3/ws"
@@ -49,6 +53,10 @@ def openai_configured() -> bool:
     return bool(getattr(settings, "OPENAI_API_KEY", "").strip())
 
 
+def openrouter_configured() -> bool:
+    return bool(getattr(settings, "OPENROUTER_API_KEY", "").strip())
+
+
 def batch_model() -> str:
     return getattr(settings, "ASSEMBLYAI_BATCH_MODEL", "universal-3-pro")
 
@@ -63,6 +71,10 @@ def tidy_model() -> str:
 
 def transcribe_model() -> str:
     return getattr(settings, "OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe")
+
+
+def openrouter_transcribe_model() -> str:
+    return getattr(settings, "OPENROUTER_TRANSCRIBE_MODEL", "microsoft/mai-transcribe-2.5")
 
 
 def language_code() -> str:
@@ -102,6 +114,79 @@ def public_ai_config() -> dict:
             "transcribe_model": transcribe_model(),
             "system_prompt": GPT_SYSTEM_PROMPT,
         },
+        "openrouter": {
+            "configured": openrouter_configured(),
+            "transcribe_model": openrouter_transcribe_model(),
+        },
+    }
+
+
+def audio_format_from_upload(filename: str, content_type: str) -> str:
+    name = (filename or "").lower()
+    ctype = (content_type or "").lower()
+    for ext in ("m4a", "mp4", "aac", "wav", "mp3", "flac", "ogg", "webm"):
+        if name.endswith("." + ext) or ext in ctype:
+            return "m4a" if ext == "mp4" else ext
+    return "m4a"
+
+
+def transcribe_openrouter(audio_bytes: bytes, *, audio_format: str = "m4a") -> dict:
+    """Transcribe audio with the server OpenRouter key. Audio is not stored."""
+    api_key = getattr(settings, "OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        raise AIProviderError("MAI transcription is not configured.", status=503)
+    if not audio_bytes:
+        raise AIProviderError("Audio is required.", status=400)
+    if len(audio_bytes) > OPENROUTER_MAX_AUDIO_BYTES:
+        raise AIProviderError("Audio is too large to transcribe.", status=400)
+
+    model = openrouter_transcribe_model()
+    body = json.dumps(
+        {
+            "model": model,
+            "input_audio": {
+                "data": base64.b64encode(audio_bytes).decode("ascii"),
+                "format": audio_format or "m4a",
+            },
+            "language": "en",
+        }
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        OPENROUTER_STT_URL,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": getattr(settings, "PUBLIC_BASE_URL", "https://yourramble.com"),
+            "X-OpenRouter-Title": "Ramble",
+        },
+    )
+    started = time.monotonic()
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        log.error("OpenRouter transcription failed: %s", detail[:400])
+        raise AIProviderError(
+            f"MAI transcription failed ({exc.code}).",
+            status=502,
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise AIProviderError(
+            "Could not reach the MAI transcription service.",
+            status=503,
+        ) from exc
+
+    text = str(payload.get("text") or "").strip()
+    latency_ms = max(0, int(round((time.monotonic() - started) * 1000)))
+    usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+    return {
+        "text": text,
+        "model": model,
+        "latency_ms": latency_ms,
+        "usage": usage,
     }
 
 

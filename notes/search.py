@@ -15,6 +15,8 @@ TEXT_FIELDS = (
     "apple_speech_tidied_text",
     "gpt_realtime_transcript",
     "gpt_realtime_tidied_text",
+    "mai_transcript",
+    "mai_tidied_text",
     "edited_text",
 )
 

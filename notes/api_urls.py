@@ -6,6 +6,7 @@ from .api import (
     NoteViewSet,
     develop_take,
     transcription_config,
+    transcription_mai,
     transcription_stream_token,
 )
 
@@ -20,6 +21,7 @@ urlpatterns = [
         transcription_stream_token,
         name="api-transcription-stream-token",
     ),
+    path("transcription/mai/", transcription_mai, name="api-transcription-mai"),
     path("notes/develop/", develop_take, name="api-notes-develop"),
     path("", include(router.urls)),
 ]

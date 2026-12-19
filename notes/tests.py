@@ -29,6 +29,8 @@ class TranscriptionConfigApiTests(TestCase):
         ASSEMBLYAI_STREAMING_MODEL="universal-streaming-english",
         OPENAI_TIDY_MODEL="gpt-4o-mini",
         OPENAI_TRANSCRIBE_MODEL="gpt-transcribe",
+        OPENROUTER_API_KEY="openrouter-test",
+        OPENROUTER_TRANSCRIBE_MODEL="microsoft/mai-transcribe-2.5",
     )
     def test_returns_models_without_keys(self):
         response = self.client.get(
@@ -48,6 +50,8 @@ class TranscriptionConfigApiTests(TestCase):
         self.assertTrue(body["openai"]["configured"])
         self.assertEqual(body["openai"]["tidy_model"], "gpt-4o-mini")
         self.assertEqual(body["openai"]["transcribe_model"], "gpt-transcribe")
+        self.assertTrue(body["openrouter"]["configured"])
+        self.assertEqual(body["openrouter"]["transcribe_model"], "microsoft/mai-transcribe-2.5")
         prompt = body["openai"]["system_prompt"]
         self.assertIn("Copy the speaker's words exactly.", prompt)
         self.assertIn("complete, legible sentences", prompt)
@@ -59,6 +63,8 @@ class TranscriptionConfigApiTests(TestCase):
         self.assertNotIn("openai-test", dumped)
         self.assertNotIn("ASSEMBLYAI_API_KEY", dumped)
         self.assertNotIn("OPENAI_API_KEY", dumped)
+        self.assertNotIn("openrouter-test", dumped)
+        self.assertNotIn("OPENROUTER_API_KEY", dumped)
 
 
 class TranscriptionStreamTokenApiTests(TestCase):
@@ -322,9 +328,11 @@ class ComparisonTakePageTests(TestCase):
             did_gpt_transcribe_tidy=True,
             apple_speech_tidied_text="Apple tidied.",
             gpt_realtime_tidied_text="GPT tidied.",
+            mai_tidied_text="MAI tidied.",
             assembly_transcription_ms=4200,
             apple_speech_transcription_ms=1800,
             gpt_realtime_transcription_ms=3100,
+            mai_transcription_ms=2700,
             duration=12,
         )
 
@@ -335,12 +343,15 @@ class ComparisonTakePageTests(TestCase):
         self.assertContains(response, "AssemblyAI")
         self.assertContains(response, "Apple Speech")
         self.assertContains(response, "GPT-Transcribe")
+        self.assertContains(response, "MAI-Transcribe 2.5")
         self.assertContains(response, "Assembly tidied.")
         self.assertContains(response, "Apple tidied.")
         self.assertContains(response, "GPT tidied.")
+        self.assertContains(response, "MAI tidied.")
         self.assertContains(response, "4.2s")
         self.assertContains(response, "1.8s")
         self.assertContains(response, "3.1s")
+        self.assertContains(response, "2.7s")
 
     def test_api_round_trips_comparison_fields(self):
         token = Token.objects.create(user=self.user)
@@ -352,7 +363,61 @@ class ComparisonTakePageTests(TestCase):
         body = response.json()
         self.assertEqual(body["apple_speech_tidied_text"], "Apple tidied.")
         self.assertEqual(body["gpt_realtime_tidied_text"], "GPT tidied.")
+        self.assertEqual(body["mai_tidied_text"], "MAI tidied.")
         self.assertEqual(body["assembly_transcription_ms"], 4200)
         self.assertEqual(body["apple_speech_transcription_ms"], 1800)
         self.assertEqual(body["gpt_realtime_transcription_ms"], 3100)
+        self.assertEqual(body["mai_transcription_ms"], 2700)
         self.assertFalse(body["comparison_pending"])
+
+
+class MAITranscriptionApiTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("mai@example.com", "password12")
+        self.token = Token.objects.create(user=self.user)
+
+    def post_audio(self):
+        audio = BytesIO(b"fake-audio")
+        audio.name = "take.m4a"
+        return self.client.post(
+            "/api/transcription/mai/",
+            {"audio": audio},
+            HTTP_AUTHORIZATION=f"Token {self.token.key}",
+        )
+
+    def test_requires_auth(self):
+        audio = BytesIO(b"fake-audio")
+        audio.name = "take.m4a"
+        response = self.client.post("/api/transcription/mai/", {"audio": audio})
+        self.assertEqual(response.status_code, 401)
+
+    @override_settings(OPENROUTER_API_KEY="")
+    def test_missing_openrouter_key(self):
+        response = self.post_audio()
+        self.assertEqual(response.status_code, 503)
+
+    @override_settings(
+        OPENROUTER_API_KEY="openrouter-test",
+        OPENROUTER_TRANSCRIBE_MODEL="microsoft/mai-transcribe-2.5",
+    )
+    @patch("notes.ai_providers.urllib.request.urlopen")
+    def test_proxies_mai_transcription(self, urlopen):
+        mock_response = MagicMock()
+        mock_response.read.return_value = b'{"text":"Hello from MAI.","usage":{"seconds":3.2}}'
+        mock_response.__enter__.return_value = mock_response
+        mock_response.__exit__.return_value = False
+        urlopen.return_value = mock_response
+
+        response = self.post_audio()
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["text"], "Hello from MAI.")
+        self.assertEqual(body["model"], "microsoft/mai-transcribe-2.5")
+        self.assertGreaterEqual(body["latency_ms"], 0)
+        request = urlopen.call_args[0][0]
+        self.assertEqual(request.full_url, "https://openrouter.ai/api/v1/audio/transcriptions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer openrouter-test")
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["model"], "microsoft/mai-transcribe-2.5")
+        self.assertEqual(payload["input_audio"]["format"], "m4a")
+        self.assertNotIn("openrouter-test", json.dumps(body))
