@@ -77,6 +77,18 @@ def openrouter_transcribe_model() -> str:
     return getattr(settings, "OPENROUTER_TRANSCRIBE_MODEL", "microsoft/mai-transcribe-2.5")
 
 
+def openrouter_transcribe_label(model: str | None = None) -> str:
+    custom = getattr(settings, "OPENROUTER_TRANSCRIBE_LABEL", "").strip()
+    if custom and (model is None or model == openrouter_transcribe_model()):
+        return custom
+    value = (model or openrouter_transcribe_model()).strip()
+    if value == "microsoft/mai-transcribe-2.5":
+        return "MAI-Transcribe 2.5"
+    if "/" in value:
+        return value.split("/", 1)[1]
+    return value or "OpenRouter"
+
+
 def language_code() -> str:
     return getattr(settings, "ASSEMBLYAI_LANGUAGE_CODE", "en_uk")
 
@@ -117,6 +129,7 @@ def public_ai_config() -> dict:
         "openrouter": {
             "configured": openrouter_configured(),
             "transcribe_model": openrouter_transcribe_model(),
+            "transcribe_label": openrouter_transcribe_label(),
         },
     }
 
@@ -185,6 +198,7 @@ def transcribe_openrouter(audio_bytes: bytes, *, audio_format: str = "m4a") -> d
     return {
         "text": text,
         "model": model,
+        "label": openrouter_transcribe_label(model),
         "latency_ms": latency_ms,
         "usage": usage,
     }

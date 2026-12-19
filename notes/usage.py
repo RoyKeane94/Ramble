@@ -4,7 +4,8 @@ from django.utils import timezone
 DEFAULT_MINUTE_CAP = 600
 ASSEMBLY_OPERATION = "assembly_cloud"
 ASSEMBLY_STREAM_OPERATION = "assembly_stream"
-ASSEMBLY_BILLABLE_OPERATIONS = {ASSEMBLY_OPERATION, ASSEMBLY_STREAM_OPERATION}
+MAI_OPERATION = "mai_transcribe"
+ASSEMBLY_BILLABLE_OPERATIONS = {ASSEMBLY_OPERATION, ASSEMBLY_STREAM_OPERATION, MAI_OPERATION}
 
 
 def cap_for_user(user):
@@ -24,8 +25,7 @@ def allowance_seconds(operation, success, audio_seconds, metadata):
         return 0.0
     if seconds <= 0:
         return 0.0
-    if operation == ASSEMBLY_STREAM_OPERATION:
-        # Failed streams fall back to batch ASR; only bill the successful stream path.
+    if operation in {ASSEMBLY_STREAM_OPERATION, MAI_OPERATION}:
         return seconds if success else 0.0
 
     transcript_id = ""

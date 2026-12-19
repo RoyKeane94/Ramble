@@ -10,12 +10,12 @@ from django.conf import settings
 
 from core.logging import log_model_usage
 from notes.ai_providers import (
-    ASSEMBLY_API_BASE,
-    ASSEMBLY_PROMPT,
+    AIProviderError,
     GPT_SYSTEM_PROMPT,
-    batch_model,
-    language_code,
+    audio_format_from_upload,
+    openrouter_transcribe_model,
     tidy_model,
+    transcribe_openrouter,
 )
 from notes.models import Note
 from notes.usage import usage_for_user
@@ -51,7 +51,7 @@ class DevelopError(Exception):
 
 
 def develop_note(*, request, audio_bytes, content_type, duration, note_id=None, created_at=None):
-    if not settings.ASSEMBLYAI_API_KEY:
+    if not getattr(settings, "OPENROUTER_API_KEY", "").strip():
         raise DevelopError("Transcription is not configured.", status=503)
 
     if not audio_bytes:
@@ -82,10 +82,16 @@ def develop_note(*, request, audio_bytes, content_type, duration, note_id=None, 
     success = False
     try:
         _mark_stage(note, "transcribing", 0.16)
-        remote_url = _assembly_upload(audio_bytes, content_type)
-        _mark_stage(note, "transcribing", 0.22)
-        transcript_id = _assembly_submit(remote_url)
-        raw = _assembly_poll(transcript_id)
+        payload = transcribe_openrouter(
+            audio_bytes,
+            audio_format=audio_format_from_upload("", content_type),
+        )
+        raw = str(payload.get("text") or "")
+        transcript_id = str(payload.get("model") or openrouter_transcribe_model())
+        note.mai_transcript = raw
+        note.mai_model = transcript_id
+        note.mai_transcription_ms = int(payload.get("latency_ms") or 0)
+        note.save(update_fields=["mai_transcript", "mai_model", "mai_transcription_ms", "updated_at"])
         if _is_implausible_transcript(raw, duration):
             log.warning(
                 "Rejecting implausible transcript words=%s duration=%.1fs transcript_id=%s",
@@ -94,6 +100,8 @@ def develop_note(*, request, audio_bytes, content_type, duration, note_id=None, 
                 transcript_id,
             )
             raw = ""
+            note.mai_transcript = ""
+            note.save(update_fields=["mai_transcript", "updated_at"])
         if duration < MIN_TIDY_DURATION:
             tidied = raw
         else:
@@ -102,6 +110,9 @@ def develop_note(*, request, audio_bytes, content_type, duration, note_id=None, 
         success = True
         _complete_note(note, raw=raw, tidied=tidied)
         return note
+    except AIProviderError as exc:
+        _fail_note(note, str(exc))
+        raise DevelopError(str(exc), status=exc.status) from exc
     except DevelopError as exc:
         _fail_note(note, str(exc))
         raise
@@ -112,8 +123,8 @@ def develop_note(*, request, audio_bytes, content_type, duration, note_id=None, 
     finally:
         log_model_usage(
             request=request,
-            operation="assembly_cloud",
-            model=batch_model(),
+            operation="mai_transcribe",
+            model=openrouter_transcribe_model(),
             success=success,
             frame_id=note.id,
             audio_seconds=duration,
@@ -166,7 +177,8 @@ def _complete_note(note, raw, tidied):
     note.gpt_transcribe_tidied_text = tidied
     note.did_gpt_tidy = True
     note.did_gpt_transcribe_tidy = True
-    note.chosen_transcription_model = batch_model()
+    note.chosen_transcription_model = note.mai_model or openrouter_transcribe_model()
+    note.mai_tidied_text = tidied
     note.is_processing = False
     note.processing_failed = False
     note.processing_error = ""
@@ -322,7 +334,7 @@ def _tidy_transcript(raw):
             timeout=120,
         )
     except DevelopError:
-        log.exception("GPT tidy failed; using AssemblyAI transcript")
+        log.exception("GPT tidy failed; using Microsoft transcript")
         return raw
     choices = payload.get("choices") or []
     if not choices:

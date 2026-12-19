@@ -31,7 +31,7 @@ class Note(models.Model):
     whisper_1_transcript = models.TextField(blank=True, default="")
     gpt_transcribe_tidied_text = models.TextField(blank=True, default="")
     whisper_1_tidied_text = models.TextField(blank=True, default="")
-    chosen_transcription_model = models.CharField(max_length=60, blank=True, default="")
+    chosen_transcription_model = models.CharField(max_length=120, blank=True, default="")
     transcription_route_summary = models.TextField(blank=True, default="")
     gpt_tidied_text = models.TextField(blank=True, default="")
     next_action_text = models.TextField(blank=True, default="")
@@ -55,6 +55,7 @@ class Note(models.Model):
     gpt_realtime_tidied_text = models.TextField(blank=True, default="")
     mai_transcript = models.TextField(blank=True, default="")
     mai_tidied_text = models.TextField(blank=True, default="")
+    mai_model = models.CharField(max_length=120, blank=True, default="")
     comparison_pending = models.BooleanField(default=False)
     assembly_transcription_ms = models.PositiveIntegerField(default=0)
     apple_speech_transcription_ms = models.PositiveIntegerField(default=0)
@@ -169,36 +170,38 @@ class Note(models.Model):
         )
 
     @property
+    def mai_lane_title(self):
+        from .ai_providers import openrouter_transcribe_label
+
+        return openrouter_transcribe_label(self.mai_model or None)
+
+    @property
     def comparison_lanes(self):
-        assembly = (self.gpt_tidied_text or "").strip() or (self.display_text or "").strip()
         apple = (self.apple_speech_tidied_text or "").strip() or (self.apple_speech_transcript or "").strip()
-        gpt = (self.gpt_realtime_tidied_text or "").strip() or (self.gpt_realtime_transcript or "").strip()
-        mai = (self.mai_tidied_text or "").strip() or (self.mai_transcript or "").strip()
+        mai = (
+            (self.mai_tidied_text or "").strip()
+            or (self.mai_transcript or "").strip()
+            or (self.gpt_tidied_text or "").strip()
+            or (self.display_text or "").strip()
+        )
         pending = bool(self.comparison_pending)
+        microsoft_time = self.mai_transcription_ms or self.assembly_transcription_ms
+        microsoft_title = self.mai_lane_title
+        if not (self.mai_transcript or "").strip() and not (self.mai_tidied_text or "").strip():
+            if (self.whisper_1_transcript or "").strip() or (self.gpt_transcript or "").strip():
+                microsoft_title = "AssemblyAI"
         return [
             {
-                "title": "AssemblyAI",
-                "text": assembly,
-                "pending": False,
-                "time": _format_transcription_ms(self.assembly_transcription_ms),
+                "title": microsoft_title,
+                "text": mai,
+                "pending": pending and not mai,
+                "time": _format_transcription_ms(microsoft_time),
             },
             {
                 "title": "Apple Speech",
                 "text": apple,
                 "pending": pending and not apple,
                 "time": _format_transcription_ms(self.apple_speech_transcription_ms),
-            },
-            {
-                "title": "GPT-Transcribe",
-                "text": gpt,
-                "pending": pending and not gpt,
-                "time": _format_transcription_ms(self.gpt_realtime_transcription_ms),
-            },
-            {
-                "title": "MAI-Transcribe 2.5",
-                "text": mai,
-                "pending": pending and not mai,
-                "time": _format_transcription_ms(self.mai_transcription_ms),
             },
         ]
 

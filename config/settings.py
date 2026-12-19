@@ -274,6 +274,7 @@ OPENROUTER_TRANSCRIBE_MODEL = (
     os.environ.get("OPENROUTER_TRANSCRIBE_MODEL", "microsoft/mai-transcribe-2.5").strip()
     or "microsoft/mai-transcribe-2.5"
 )
+OPENROUTER_TRANSCRIBE_LABEL = os.environ.get("OPENROUTER_TRANSCRIBE_LABEL", "").strip()
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
 STRIPE_PUBLISHABLE_KEY = os.environ.get("STRIPE_PUBLISHABLE_KEY", "").strip()
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()

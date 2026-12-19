@@ -52,6 +52,7 @@ class TranscriptionConfigApiTests(TestCase):
         self.assertEqual(body["openai"]["transcribe_model"], "gpt-transcribe")
         self.assertTrue(body["openrouter"]["configured"])
         self.assertEqual(body["openrouter"]["transcribe_model"], "microsoft/mai-transcribe-2.5")
+        self.assertEqual(body["openrouter"]["transcribe_label"], "MAI-Transcribe 2.5")
         prompt = body["openai"]["system_prompt"]
         self.assertIn("Copy the speaker's words exactly.", prompt)
         self.assertIn("complete, legible sentences", prompt)
@@ -219,16 +220,21 @@ class DevelopApiTests(TestCase):
         response = self.client.post("/api/notes/develop/", {"audio": audio, "duration": "3"})
         self.assertEqual(response.status_code, 401)
 
-    @override_settings(ASSEMBLYAI_API_KEY="")
+    @override_settings(OPENROUTER_API_KEY="")
     def test_missing_assembly_key(self):
         response = self.post_audio()
         self.assertEqual(response.status_code, 503)
 
-    @override_settings(ASSEMBLYAI_API_KEY="test-key", OPENAI_API_KEY="")
-    @patch("notes.develop._assembly_poll", return_value="Hello from the walk.")
-    @patch("notes.develop._assembly_submit", return_value="tr_1")
-    @patch("notes.develop._assembly_upload", return_value="https://example.com/audio")
-    def test_develops_take(self, _upload, _submit, _poll):
+    @override_settings(
+        OPENROUTER_API_KEY="openrouter-test",
+        OPENROUTER_TRANSCRIBE_MODEL="microsoft/mai-transcribe-2.5",
+        OPENAI_API_KEY="",
+    )
+    @patch(
+        "notes.develop.transcribe_openrouter",
+        return_value={"text": "Hello from the walk.", "model": "microsoft/mai-transcribe-2.5", "latency_ms": 1200},
+    )
+    def test_develops_take(self, _transcribe):
         response = self.post_audio(id="11111111-1111-1111-1111-111111111111")
         self.assertEqual(response.status_code, 200)
         note = Note.objects.get(id="11111111-1111-1111-1111-111111111111")
@@ -236,13 +242,15 @@ class DevelopApiTests(TestCase):
         self.assertEqual(note.gpt_tidied_text, "Hello from the walk.")
         self.assertFalse(note.is_processing)
         self.assertFalse(note.processing_failed)
-        self.assertEqual(note.chosen_transcription_model, "universal-3-pro")
+        self.assertEqual(note.chosen_transcription_model, "microsoft/mai-transcribe-2.5")
+        self.assertEqual(note.mai_transcript, "Hello from the walk.")
 
-    @override_settings(ASSEMBLYAI_API_KEY="test-key", OPENAI_API_KEY="")
-    @patch("notes.develop._assembly_poll", return_value="")
-    @patch("notes.develop._assembly_submit", return_value="tr_1")
-    @patch("notes.develop._assembly_upload", return_value="https://example.com/audio")
-    def test_empty_transcript_saves_take(self, _upload, _submit, _poll):
+    @override_settings(OPENROUTER_API_KEY="openrouter-test", OPENAI_API_KEY="")
+    @patch(
+        "notes.develop.transcribe_openrouter",
+        return_value={"text": "", "model": "microsoft/mai-transcribe-2.5", "latency_ms": 800},
+    )
+    def test_empty_transcript_saves_take(self, _transcribe):
         response = self.post_audio(id="22222222-2222-2222-2222-222222222222")
         self.assertEqual(response.status_code, 200)
         note = Note.objects.get(id="22222222-2222-2222-2222-222222222222")
@@ -250,15 +258,13 @@ class DevelopApiTests(TestCase):
         self.assertFalse(note.processing_failed)
         self.assertEqual(note.preview_line, "Transcription failed")
 
-    @override_settings(ASSEMBLYAI_API_KEY="test-key", OPENAI_API_KEY="openai-test")
+    @override_settings(OPENROUTER_API_KEY="openrouter-test", OPENAI_API_KEY="openai-test")
     @patch("notes.develop._tidy_transcript")
     @patch(
-        "notes.develop._assembly_poll",
-        return_value="Just a short take.",
+        "notes.develop.transcribe_openrouter",
+        return_value={"text": "Just a short take.", "model": "microsoft/mai-transcribe-2.5", "latency_ms": 400},
     )
-    @patch("notes.develop._assembly_submit", return_value="tr_short")
-    @patch("notes.develop._assembly_upload", return_value="https://example.com/audio")
-    def test_skips_tidy_for_short_takes(self, _upload, _submit, _poll, tidy):
+    def test_skips_tidy_for_short_takes(self, _transcribe, tidy):
         response = self.post_audio(
             id="33333333-3333-3333-3333-333333333333",
             duration="4",
@@ -268,14 +274,16 @@ class DevelopApiTests(TestCase):
         note = Note.objects.get(id="33333333-3333-3333-3333-333333333333")
         self.assertEqual(note.gpt_tidied_text, "Just a short take.")
 
-    @override_settings(ASSEMBLYAI_API_KEY="test-key", OPENAI_API_KEY="")
+    @override_settings(OPENROUTER_API_KEY="openrouter-test", OPENAI_API_KEY="")
     @patch(
-        "notes.develop._assembly_poll",
-        return_value=" ".join(["word"] * 40),
+        "notes.develop.transcribe_openrouter",
+        return_value={
+            "text": " ".join(["word"] * 40),
+            "model": "microsoft/mai-transcribe-2.5",
+            "latency_ms": 900,
+        },
     )
-    @patch("notes.develop._assembly_submit", return_value="tr_hallucination")
-    @patch("notes.develop._assembly_upload", return_value="https://example.com/audio")
-    def test_rejects_implausible_transcript(self, _upload, _submit, _poll):
+    def test_rejects_implausible_transcript(self, _transcribe):
         response = self.post_audio(
             id="44444444-4444-4444-4444-444444444444",
             duration="5",
@@ -286,15 +294,16 @@ class DevelopApiTests(TestCase):
         self.assertEqual(note.preview_line, "Transcription failed")
 
     @override_settings(
-        ASSEMBLYAI_API_KEY="test-key",
+        OPENROUTER_API_KEY="openrouter-test",
         OPENAI_API_KEY="",
         TAKE_READY_WEBHOOK_INLINE=True,
     )
     @patch("notes.webhooks.urllib.request.urlopen")
-    @patch("notes.develop._assembly_poll", return_value="Hello from the walk.")
-    @patch("notes.develop._assembly_submit", return_value="tr_1")
-    @patch("notes.develop._assembly_upload", return_value="https://example.com/audio")
-    def test_develop_pings_take_ready_webhook(self, _upload, _submit, _poll, urlopen):
+    @patch(
+        "notes.develop.transcribe_openrouter",
+        return_value={"text": "Hello from the walk.", "model": "microsoft/mai-transcribe-2.5", "latency_ms": 1100},
+    )
+    def test_develop_pings_take_ready_webhook(self, _transcribe, urlopen):
         self.user.issue_mcp_token()
         self.user.save_take_ready_webhook(
             "https://api2.cursor.sh/automations/webhook/example",
@@ -322,16 +331,15 @@ class ComparisonTakePageTests(TestCase):
         self.user = User.objects.create_user("compare@example.com", "password12")
         self.note = Note.objects.create(
             user=self.user,
-            gpt_tidied_text="Assembly tidied.",
-            gpt_transcript="Assembly raw.",
+            gpt_tidied_text="MAI tidied.",
+            gpt_transcript="MAI raw.",
             did_gpt_tidy=True,
             did_gpt_transcribe_tidy=True,
             apple_speech_tidied_text="Apple tidied.",
-            gpt_realtime_tidied_text="GPT tidied.",
+            mai_transcript="MAI raw.",
             mai_tidied_text="MAI tidied.",
-            assembly_transcription_ms=4200,
+            mai_model="microsoft/mai-transcribe-2.5",
             apple_speech_transcription_ms=1800,
-            gpt_realtime_transcription_ms=3100,
             mai_transcription_ms=2700,
             duration=12,
         )
@@ -340,17 +348,13 @@ class ComparisonTakePageTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("notes:detail", args=[self.note.id]))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "AssemblyAI")
         self.assertContains(response, "Apple Speech")
-        self.assertContains(response, "GPT-Transcribe")
         self.assertContains(response, "MAI-Transcribe 2.5")
-        self.assertContains(response, "Assembly tidied.")
         self.assertContains(response, "Apple tidied.")
-        self.assertContains(response, "GPT tidied.")
         self.assertContains(response, "MAI tidied.")
-        self.assertContains(response, "4.2s")
+        self.assertNotContains(response, "AssemblyAI")
+        self.assertNotContains(response, "GPT-Transcribe")
         self.assertContains(response, "1.8s")
-        self.assertContains(response, "3.1s")
         self.assertContains(response, "2.7s")
 
     def test_api_round_trips_comparison_fields(self):
@@ -362,11 +366,9 @@ class ComparisonTakePageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["apple_speech_tidied_text"], "Apple tidied.")
-        self.assertEqual(body["gpt_realtime_tidied_text"], "GPT tidied.")
         self.assertEqual(body["mai_tidied_text"], "MAI tidied.")
-        self.assertEqual(body["assembly_transcription_ms"], 4200)
+        self.assertEqual(body["mai_model"], "microsoft/mai-transcribe-2.5")
         self.assertEqual(body["apple_speech_transcription_ms"], 1800)
-        self.assertEqual(body["gpt_realtime_transcription_ms"], 3100)
         self.assertEqual(body["mai_transcription_ms"], 2700)
         self.assertFalse(body["comparison_pending"])
 
@@ -413,6 +415,7 @@ class MAITranscriptionApiTests(TestCase):
         body = response.json()
         self.assertEqual(body["text"], "Hello from MAI.")
         self.assertEqual(body["model"], "microsoft/mai-transcribe-2.5")
+        self.assertEqual(body["label"], "MAI-Transcribe 2.5")
         self.assertGreaterEqual(body["latency_ms"], 0)
         request = urlopen.call_args[0][0]
         self.assertEqual(request.full_url, "https://openrouter.ai/api/v1/audio/transcriptions")
@@ -421,3 +424,31 @@ class MAITranscriptionApiTests(TestCase):
         self.assertEqual(payload["model"], "microsoft/mai-transcribe-2.5")
         self.assertEqual(payload["input_audio"]["format"], "m4a")
         self.assertNotIn("openrouter-test", json.dumps(body))
+
+    @override_settings(
+        OPENROUTER_API_KEY="openrouter-test",
+        OPENROUTER_TRANSCRIBE_MODEL="microsoft/mai-transcribe-next",
+        OPENROUTER_TRANSCRIBE_LABEL="",
+    )
+    @patch("notes.ai_providers.urllib.request.urlopen")
+    def test_uses_server_model_without_client_update(self, urlopen):
+        mock_response = MagicMock()
+        mock_response.read.return_value = b'{"text":"Hello from the new model."}'
+        mock_response.__enter__.return_value = mock_response
+        mock_response.__exit__.return_value = False
+        urlopen.return_value = mock_response
+
+        response = self.post_audio()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["model"], "microsoft/mai-transcribe-next")
+        self.assertEqual(response.json()["label"], "mai-transcribe-next")
+        request = urlopen.call_args[0][0]
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["model"], "microsoft/mai-transcribe-next")
+
+        config = self.client.get(
+            "/api/transcription/config/",
+            HTTP_AUTHORIZATION=f"Token {self.token.key}",
+        )
+        self.assertEqual(config.json()["openrouter"]["transcribe_model"], "microsoft/mai-transcribe-next")
+        self.assertEqual(config.json()["openrouter"]["transcribe_label"], "mai-transcribe-next")

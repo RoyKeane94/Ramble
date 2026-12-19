@@ -48,7 +48,7 @@
       </ul>
       <p>We store this content in our PostgreSQL database on <strong>EU servers</strong>, linked to your account, so it syncs between the app and the web.</p>
       <h3>Audio</h3>
-      <p><strong>Audio files are stored on your phone.</strong> They remain on your device in the app’s local storage. We do not store your audio files on Ramble’s servers. To transcribe a Ramble, the audio is sent to our transcription providers (see below) for processing. AssemblyAI keeps uploaded audio for up to 48 hours and the transcript for up to 30 days, unless a shorter retention setting is applied. During recording, audio may also be streamed to OpenAI for a comparison transcript; that stream is committed for transcription only after you stop. For the MAI-Transcribe comparison lane, the take is sent through Ramble to OpenRouter and is not kept on our servers.</p>
+      <p><strong>Audio files are stored on your phone.</strong> They remain on your device in the app’s local storage. We do not store your audio files on Ramble’s servers. To transcribe a Ramble, the audio is sent to our transcription providers (see below) for processing. While you record, 15-second Microsoft batches are sent through Ramble to OpenRouter when the phone has a usable signal. If there is no signal, those batches wait on the phone until signal returns, including after you stop. Audio sent this way is not kept on our servers.</p>
       <h3>Waitlist</h3>
       <p>If you submit your email on our marketing site to join the waitlist, we use that address only to contact you about Ramble (for example launch news). You can ask us to remove it at any time.</p>
       <h3>Usage and diagnostics</h3>
@@ -75,11 +75,10 @@
 
     <section class="legal-section">
       <h2>Third-party processors</h2>
-      <p>We rely on trusted providers to run Ramble. They process your data to provide their services to us, under their terms. We have opted out of AssemblyAI’s model training programme:</p>
+      <p>We rely on trusted providers to run Ramble. They process your data to provide their services to us, under their terms:</p>
       <ul>
-        <li><strong>AssemblyAI</strong> — speech-to-text. Audio you choose to transcribe is uploaded to AssemblyAI for transcription. We follow AssemblyAI’s terms and data policies for API use.</li>
-        <li><strong>OpenAI</strong> — text tidying, and GPT-Transcribe comparison. We send transcript text to OpenAI’s API so fillers can be removed and punctuation added, without changing your meaning. For comparison takes, audio is also streamed to OpenAI while you speak and transcribed after you stop. We follow OpenAI’s terms and data policies for API use.</li>
-        <li><strong>OpenRouter / Microsoft MAI-Transcribe</strong> — comparison speech-to-text. For comparison takes, audio is sent through Ramble to OpenRouter, which routes it to Microsoft’s MAI-Transcribe model. We follow OpenRouter’s and Microsoft’s terms and data policies for API use.</li>
+        <li><strong>OpenRouter / Microsoft MAI-Transcribe</strong> — speech-to-text. Audio is sent through Ramble to OpenRouter, which routes it to Microsoft’s transcription model. We follow OpenRouter’s and Microsoft’s terms and data policies for API use.</li>
+        <li><strong>OpenAI</strong> — text tidying. We send transcript text to OpenAI’s API so fillers can be removed and punctuation added, without changing your meaning. We follow OpenAI’s terms and data policies for API use.</li>
         <li><strong>Resend</strong> — email. We use Resend to send account emails such as welcome and check-in messages. Resend receives your email address and stores it in the United States.</li>
         <li><strong>Stripe</strong> — payment processing when you pay on the web. Stripe handles payment details; we receive billing status and limited customer information needed to manage your subscription or purchase.</li>
         <li><strong>Hosting</strong> — the web app and PostgreSQL database are hosted on cloud infrastructure (including Railway) on <strong>EU servers</strong>.</li>
@@ -96,7 +95,7 @@
 
     <section class="legal-section">
       <h2>AI and training</h2>
-      <p>Your voice and your Rambles are yours. Neither Ramble nor the providers it uses (AssemblyAI for transcription and OpenAI for tidying) train AI models on your Rambles.</p>
+      <p>Your voice and your Rambles are yours. Neither Ramble nor the providers it uses (Microsoft for transcription and OpenAI for tidying) train AI models on your Rambles.</p>
     </section>
 
     <section class="legal-section">
