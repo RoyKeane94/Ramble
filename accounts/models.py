@@ -46,7 +46,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     # Product entitlement (recording). Separate from Django auth `is_active`.
     account_active = models.BooleanField(
         default=True,
-        help_text="False after Stripe subscription ends; user can still sign in.",
+        help_text="False after the Stripe or Apple subscription ends; user can still sign in.",
     )
     date_joined = models.DateTimeField(auto_now_add=True)
     minute_cap = models.PositiveIntegerField(
@@ -67,6 +67,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     stripe_customer_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
     stripe_subscription_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
     subscription_status = models.CharField(max_length=32, blank=True, default="")
+    apple_original_transaction_id = models.CharField(
+        max_length=64, blank=True, default="", db_index=True
+    )
+    apple_product_id = models.CharField(max_length=128, blank=True, default="")
+    apple_expires_at = models.DateTimeField(null=True, blank=True)
+    apple_subscription_status = models.CharField(max_length=32, blank=True, default="")
     check_in_email_scheduled_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -176,6 +182,20 @@ class ProcessedStripeEvent(models.Model):
 
     def __str__(self):
         return f"{self.event_type}:{self.event_id}"
+
+
+class ProcessedAppleNotification(models.Model):
+    """Idempotency ledger for App Store Server Notifications."""
+
+    notification_uuid = models.CharField(max_length=64, unique=True)
+    notification_type = models.CharField(max_length=64, blank=True, default="")
+    processed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-processed_at",)
+
+    def __str__(self):
+        return f"{self.notification_type}:{self.notification_uuid}"
 
 
 class CrmContact(models.Model):

@@ -65,11 +65,17 @@ class UserAdmin(admin.ModelAdmin):
         "minute_cap",
         "account_active",
         "subscription_status",
+        "apple_subscription_status",
         "is_staff",
         "is_active",
         "date_joined",
     )
-    search_fields = ("email", "stripe_customer_id", "stripe_subscription_id")
+    search_fields = (
+        "email",
+        "stripe_customer_id",
+        "stripe_subscription_id",
+        "apple_original_transaction_id",
+    )
     list_filter = (
         "account_active",
         "is_staff",
@@ -86,6 +92,9 @@ class UserAdmin(admin.ModelAdmin):
         "check_in_email_scheduled_at",
         "stripe_customer_id",
         "stripe_subscription_id",
+        "apple_original_transaction_id",
+        "apple_product_id",
+        "apple_expires_at",
     )
     filter_horizontal = ("groups", "user_permissions")
 
@@ -103,6 +112,10 @@ class UserAdmin(admin.ModelAdmin):
                     "subscription_status",
                     "stripe_customer_id",
                     "stripe_subscription_id",
+                    "apple_subscription_status",
+                    "apple_original_transaction_id",
+                    "apple_product_id",
+                    "apple_expires_at",
                 )
             },
         ),

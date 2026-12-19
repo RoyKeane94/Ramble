@@ -47,6 +47,9 @@
               {% csrf_token %}
               <button type="submit" class="btn btn-primary">{% if account_active %}Manage subscription{% else %}Upgrade account{% endif %}</button>
             </form>
+          {% elif apple_billed %}
+            <p class="settings-hint">{% if account_active %}Active subscription{% else %}Inactive subscription{% endif %}</p>
+            <p class="settings-hint settings-follow">This subscription is billed through Apple. Manage or cancel it on your iPhone in Settings → Apple Account → Subscriptions.</p>
           {% else %}
             <p class="settings-hint">No Stripe customer on this account yet.</p>
           {% endif %}

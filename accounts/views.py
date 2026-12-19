@@ -33,6 +33,11 @@ from .forms import (
 from .formats import format_day_ordinal
 from .kpi import format_duration, user_kpis
 from .models import CrmContact, PendingSignup
+from .apple_billing import (
+    AppleBillingError,
+    handle_apple_notification,
+    notification_payload_from_request,
+)
 from .stripe_billing import (
     SUBSCRIPTION_AMOUNT_GBP,
     StripeNotConfigured,
@@ -226,6 +231,21 @@ def stripe_webhook(request):
     return HttpResponse(status=200)
 
 
+@csrf_exempt
+@require_POST
+def apple_notification(request):
+    try:
+        signed_payload = notification_payload_from_request(request)
+        handle_apple_notification(signed_payload)
+    except AppleBillingError as exc:
+        log.warning("Apple notification rejected: %s", exc)
+        return HttpResponseBadRequest("Invalid payload")
+    except Exception:
+        log.exception("Apple notification handler failed")
+        return HttpResponse(status=500)
+    return HttpResponse(status=200)
+
+
 @login_required
 @require_POST
 def billing_portal(request):
@@ -299,6 +319,7 @@ def settings(request):
             "grok_mcp_url": grok_mcp_url,
             "mcp_token_plain": mcp_token_plain,
             "can_manage_billing": bool((request.user.stripe_customer_id or "").strip()),
+            "apple_billed": bool((request.user.apple_original_transaction_id or "").strip()),
             "subscription_status": (request.user.subscription_status or "").strip(),
             "account_active": bool(request.user.account_active),
             "webhook_form": webhook_form,

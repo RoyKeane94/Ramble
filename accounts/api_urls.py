@@ -4,6 +4,7 @@ from . import api
 
 urlpatterns = [
     path("login/", api.login),
+    path("register/", api.register),
     path("logout/", api.logout),
     path("me/", api.me),
     path("account/", api.delete_account),

@@ -16,7 +16,8 @@ from core.views import (
     server_error,
     sitemap_xml,
 )
-from accounts.views import stripe_webhook
+from accounts.api import verify_apple
+from accounts.views import apple_notification, stripe_webhook
 from ramble_mcp.oauth_views import (
     oauth_authorization_server,
     oauth_authorize,
@@ -61,6 +62,8 @@ urlpatterns = [
     path("api/", include("notes.api_urls")),
     path("api/", include("core.api_urls")),
     path("api/auth/", include("accounts.api_urls")),
+    path("api/apple/verify/", verify_apple),
+    path("api/apple/notifications/", apple_notification, name="apple_notification"),
     path("api/stripe/webhook/", stripe_webhook, name="stripe_webhook"),
     path("", include("accounts.urls")),
     path("", include("notes.urls")),

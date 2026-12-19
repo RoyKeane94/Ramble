@@ -197,6 +197,10 @@ def _user_for_subscription(subscription_id: str):
 
 
 def _apply_account_active(user, *, active: bool, updates: list[str]) -> None:
+    from .entitlements import apple_entitled
+
+    if not active and apple_entitled(user):
+        active = True
     if user.account_active != active:
         user.account_active = active
         updates.append("account_active")

@@ -16,7 +16,8 @@ from .emails import (
     send_welcome_email,
 )
 from .kpi import format_duration, user_kpis
-from .models import CrmContact, PendingSignup, ProcessedStripeEvent
+from .apple_billing import AppleTransaction, apply_apple_transaction
+from .models import CrmContact, PendingSignup, ProcessedAppleNotification, ProcessedStripeEvent
 from .stripe_billing import (
     TRIAL_PERIOD_DAYS,
     create_checkout_session,
@@ -42,13 +43,18 @@ class AuthPageTests(TestCase):
         response = self.client.get("/register/")
         self.assertEqual(response.status_code, 404)
 
-    def test_register_api_is_gone(self):
+    def test_register_api_creates_inactive_account(self):
         response = self.client.post(
             "/api/auth/register/",
             {"email": "new@example.com", "password": "password12"},
             content_type="application/json",
         )
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["email"], "new@example.com")
+        self.assertFalse(response.json()["account_active"])
+        user = User.objects.get(email="new@example.com")
+        self.assertFalse(user.account_active)
+        self.assertTrue(user.check_password("password12"))
 
     def test_signup_page_shows_price(self):
         response = self.client.get(reverse("signup"))
@@ -1235,3 +1241,174 @@ class CrmDashboardTests(TestCase):
         landed = self.client.get(response["Location"])
         self.assertEqual(landed.status_code, 200)
         self.assertContains(landed, "crm-open-track.js")
+
+
+def _apple_transaction(**overrides):
+    values = {
+        "original_transaction_id": "1000001",
+        "product_id": "com.rambleapp.app.monthly",
+        "bundle_id": "com.rambleapp.app",
+        "expires_at": timezone.now() + timedelta(days=7),
+        "revocation_date": None,
+        "offer_type": 1,
+        "environment": "Sandbox",
+    }
+    values.update(overrides)
+    return AppleTransaction(**values)
+
+
+@override_settings(
+    APPLE_ISSUER_ID="",
+    APPLE_KEY_ID="",
+    APPLE_PRIVATE_KEY="",
+    APPLE_PRIVATE_KEY_PATH="",
+)
+class AppleBillingAPITests(TestCase):
+    def setUp(self):
+        self.welcome_patch = patch("accounts.apple_billing.send_welcome_email")
+        self.check_in_patch = patch("accounts.apple_billing.schedule_check_in_email_for_user")
+        self.welcome_patch.start()
+        self.check_in_patch.start()
+        self.addCleanup(self.welcome_patch.stop)
+        self.addCleanup(self.check_in_patch.stop)
+        self.user = User.objects.create_user(
+            "apple@example.com",
+            "password12",
+            account_active=False,
+        )
+        login = self.client.post(
+            "/api/auth/login/",
+            {"email": self.user.email, "password": "password12"},
+            content_type="application/json",
+        )
+        self.token = login.json()["token"]
+
+    def test_register_rejects_duplicate_email(self):
+        response = self.client.post(
+            "/api/auth/register/",
+            {"email": "Apple@example.com", "password": "password12"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("already exists", response.json()["detail"])
+
+    @patch("accounts.apple_billing.verify_signed_transaction")
+    def test_verify_activates_account(self, mock_verify):
+        mock_verify.return_value = _apple_transaction()
+        response = self.client.post(
+            "/api/apple/verify/",
+            {"signed_transaction": "signed-jws"},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Token {self.token}",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["account_active"])
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.account_active)
+        self.assertEqual(self.user.apple_original_transaction_id, "1000001")
+        self.assertEqual(self.user.apple_subscription_status, "trialing")
+
+    @patch("accounts.apple_billing.verify_signed_transaction")
+    def test_verify_rejects_transaction_owned_by_another_account(self, mock_verify):
+        mock_verify.return_value = _apple_transaction()
+        User.objects.create_user(
+            "other@example.com",
+            "password12",
+            apple_original_transaction_id="1000001",
+            apple_subscription_status="active",
+            apple_expires_at=timezone.now() + timedelta(days=20),
+        )
+        response = self.client.post(
+            "/api/apple/verify/",
+            {"signed_transaction": "signed-jws"},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Token {self.token}",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.account_active)
+
+    def test_stripe_cancel_keeps_apple_subscriber_active(self):
+        apply_apple_transaction(self.user, _apple_transaction(offer_type=None))
+        self.user.stripe_customer_id = "cus_mixed"
+        self.user.stripe_subscription_id = "sub_mixed"
+        self.user.subscription_status = "active"
+        self.user.save(
+            update_fields=["stripe_customer_id", "stripe_subscription_id", "subscription_status"]
+        )
+        handle_webhook_event(
+            {
+                "id": "evt_mixed_cancel",
+                "type": "customer.subscription.deleted",
+                "data": {
+                    "object": {
+                        "id": "sub_mixed",
+                        "customer": "cus_mixed",
+                        "status": "canceled",
+                    }
+                },
+            }
+        )
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.account_active)
+        self.assertEqual(self.user.subscription_status, "canceled")
+
+    def test_apple_expiry_keeps_stripe_subscriber_active(self):
+        self.user.account_active = True
+        self.user.stripe_subscription_id = "sub_keep"
+        self.user.subscription_status = "active"
+        self.user.save(
+            update_fields=["account_active", "stripe_subscription_id", "subscription_status"]
+        )
+        apply_apple_transaction(
+            self.user,
+            _apple_transaction(
+                expires_at=timezone.now() - timedelta(days=1),
+                offer_type=None,
+            ),
+            notification_type="EXPIRED",
+        )
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.account_active)
+        self.assertEqual(self.user.apple_subscription_status, "expired")
+
+    @patch("accounts.apple_billing.verify_signed_notification")
+    @patch("accounts.apple_billing.verify_signed_transaction")
+    def test_apple_notification_is_idempotent(self, mock_tx, mock_notification):
+        apply_apple_transaction(self.user, _apple_transaction(offer_type=None))
+        mock_tx.return_value = _apple_transaction(
+            expires_at=timezone.now() - timedelta(hours=1),
+            offer_type=None,
+        )
+        mock_notification.return_value = type(
+            "Payload",
+            (),
+            {
+                "notificationUUID": "note-1",
+                "notificationType": type("T", (), {"value": "EXPIRED"})(),
+                "rawNotificationType": "EXPIRED",
+                "data": type("D", (), {"signedTransactionInfo": "signed-tx"})(),
+            },
+        )()
+        first = self.client.post(
+            "/api/apple/notifications/",
+            {"signedPayload": "signed-payload"},
+            content_type="application/json",
+        )
+        second = self.client.post(
+            "/api/apple/notifications/",
+            {"signedPayload": "signed-payload"},
+            content_type="application/json",
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(ProcessedAppleNotification.objects.count(), 1)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.account_active)
+
+    def test_settings_shows_apple_billing_copy(self):
+        apply_apple_transaction(self.user, _apple_transaction(offer_type=None))
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("settings"))
+        self.assertContains(response, "billed through Apple")
+        self.assertNotContains(response, "No Stripe customer on this account yet.")

@@ -297,6 +297,16 @@ APP_STORE_URL = os.environ.get(
     "APP_STORE_URL",
     "https://apps.apple.com/gb/app/ramble-talk-to-text-notes/id6810091886",
 ).strip()
+APPLE_BUNDLE_ID = os.environ.get("APPLE_BUNDLE_ID", "com.rambleapp.app").strip() or "com.rambleapp.app"
+APPLE_APP_ID = os.environ.get("APPLE_APP_ID", "6810091886").strip() or "6810091886"
+APPLE_PRODUCT_ID = (
+    os.environ.get("APPLE_PRODUCT_ID", "com.rambleapp.app.monthly").strip()
+    or "com.rambleapp.app.monthly"
+)
+APPLE_ISSUER_ID = os.environ.get("APPLE_ISSUER_ID", "").strip()
+APPLE_KEY_ID = os.environ.get("APPLE_KEY_ID", "").strip()
+APPLE_PRIVATE_KEY = os.environ.get("APPLE_PRIVATE_KEY", "").strip()
+APPLE_PRIVATE_KEY_PATH = os.environ.get("APPLE_PRIVATE_KEY_PATH", "").strip()
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
 DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL",
