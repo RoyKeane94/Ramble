@@ -55,7 +55,7 @@ class Note(models.Model):
     gpt_realtime_tidied_text = models.TextField(blank=True, default="")
     mai_transcript = models.TextField(blank=True, default="")
     mai_tidied_text = models.TextField(blank=True, default="")
-    mai_model = models.CharField(max_length=120, blank=True, default="")
+    mai_model = models.CharField(max_length=120, blank=True, default="", db_default="")
     comparison_pending = models.BooleanField(default=False)
     assembly_transcription_ms = models.PositiveIntegerField(default=0)
     apple_speech_transcription_ms = models.PositiveIntegerField(default=0)
