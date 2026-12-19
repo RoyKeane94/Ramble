@@ -131,6 +131,20 @@ def public_ai_config() -> dict:
             "transcribe_model": openrouter_transcribe_model(),
             "transcribe_label": openrouter_transcribe_label(),
         },
+        "hybrid": hybrid_public_config(),
+    }
+
+
+def hybrid_public_config() -> dict:
+    from notes.hybrid import hybrid_config
+
+    config = hybrid_config()
+    return {
+        "enabled": config["enabled"],
+        "microsoft_wait_threshold_ms": config["microsoft_wait_threshold_ms"],
+        "chunk_seconds": config["chunk_seconds"],
+        "min_chunk_seconds": config["min_chunk_seconds"],
+        "overlap_seconds": config["overlap_seconds"],
     }
 
 
@@ -195,12 +209,16 @@ def transcribe_openrouter(audio_bytes: bytes, *, audio_format: str = "m4a") -> d
     text = str(payload.get("text") or "").strip()
     latency_ms = max(0, int(round((time.monotonic() - started) * 1000)))
     usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+    words = payload.get("words") if isinstance(payload.get("words"), list) else []
+    if not words and isinstance(payload.get("segments"), list):
+        words = payload.get("segments")
     return {
         "text": text,
         "model": model,
         "label": openrouter_transcribe_label(model),
         "latency_ms": latency_ms,
         "usage": usage,
+        "words": words,
     }
 
 

@@ -398,7 +398,21 @@ def note_edit(request, pk):
     if request.method == "POST":
         note.edited_text = request.POST.get("text", "")
         note.edited_at = timezone.now()
-        note.save(update_fields=["edited_text", "edited_at", "updated_at"])
+        note.transcript_source = "user"
+        note.transcript_revision = (note.transcript_revision or 0) + 1
+        note.is_provisional = False
+        note.processing_status = "complete"
+        note.save(
+            update_fields=[
+                "edited_text",
+                "edited_at",
+                "transcript_source",
+                "transcript_revision",
+                "is_provisional",
+                "processing_status",
+                "updated_at",
+            ]
+        )
         return redirect("notes:detail", pk=pk)
     return redirect("notes:detail", pk=pk)
 
@@ -407,6 +421,9 @@ def note_edit(request, pk):
 def note_delete(request, pk):
     note = get_object_or_404(Note, pk=pk, user=request.user)
     if request.method == "POST":
+        from notes.hybrid_apply import remember_deleted_note
+
+        remember_deleted_note(request.user, note.id)
         note.delete()
         if request.headers.get("X-Ramble-App") == "1":
             return JsonResponse({"ok": True})

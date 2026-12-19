@@ -53,6 +53,11 @@ class TranscriptionConfigApiTests(TestCase):
         self.assertTrue(body["openrouter"]["configured"])
         self.assertEqual(body["openrouter"]["transcribe_model"], "microsoft/mai-transcribe-2.5")
         self.assertEqual(body["openrouter"]["transcribe_label"], "MAI-Transcribe 2.5")
+        self.assertTrue(body["hybrid"]["enabled"])
+        self.assertEqual(body["hybrid"]["microsoft_wait_threshold_ms"], 1000)
+        self.assertEqual(body["hybrid"]["chunk_seconds"], 15)
+        self.assertEqual(body["hybrid"]["min_chunk_seconds"], 13)
+        self.assertEqual(body["hybrid"]["overlap_seconds"], 2)
         prompt = body["openai"]["system_prompt"]
         self.assertIn("Copy the speaker's words exactly.", prompt)
         self.assertIn("complete, legible sentences", prompt)
@@ -344,18 +349,15 @@ class ComparisonTakePageTests(TestCase):
             duration=12,
         )
 
-    def test_take_page_shows_three_tidied_lanes(self):
+    def test_take_page_shows_unified_transcript(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse("notes:detail", args=[self.note.id]))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Apple Speech")
-        self.assertContains(response, "MAI-Transcribe 2.5")
-        self.assertContains(response, "Apple tidied.")
         self.assertContains(response, "MAI tidied.")
+        self.assertNotContains(response, "Apple Speech")
+        self.assertNotContains(response, "MAI-Transcribe 2.5")
         self.assertNotContains(response, "AssemblyAI")
         self.assertNotContains(response, "GPT-Transcribe")
-        self.assertContains(response, "1.8s")
-        self.assertContains(response, "2.7s")
 
     def test_api_round_trips_comparison_fields(self):
         token = Token.objects.create(user=self.user)

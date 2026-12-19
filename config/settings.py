@@ -275,6 +275,17 @@ OPENROUTER_TRANSCRIBE_MODEL = (
     or "microsoft/mai-transcribe-2.5"
 )
 OPENROUTER_TRANSCRIBE_LABEL = os.environ.get("OPENROUTER_TRANSCRIBE_LABEL", "").strip()
+HYBRID_TRANSCRIPTION_ENABLED = os.environ.get("HYBRID_TRANSCRIPTION_ENABLED", "true").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+MICROSOFT_WAIT_THRESHOLD_MS = int(os.environ.get("MICROSOFT_WAIT_THRESHOLD_MS", "1000") or "1000")
+TRANSCRIPTION_CHUNK_SECONDS = float(os.environ.get("TRANSCRIPTION_CHUNK_SECONDS", "15") or "15")
+TRANSCRIPTION_MIN_CHUNK_SECONDS = float(os.environ.get("TRANSCRIPTION_MIN_CHUNK_SECONDS", "13") or "13")
+TRANSCRIPTION_OVERLAP_SECONDS = float(os.environ.get("TRANSCRIPTION_OVERLAP_SECONDS", "2") or "2")
+TRANSCRIPTION_COST_PER_MINUTE = float(os.environ.get("TRANSCRIPTION_COST_PER_MINUTE", "0") or "0")
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
 STRIPE_PUBLISHABLE_KEY = os.environ.get("STRIPE_PUBLISHABLE_KEY", "").strip()
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()

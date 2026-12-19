@@ -61,6 +61,16 @@ class Note(models.Model):
     apple_speech_transcription_ms = models.PositiveIntegerField(default=0)
     gpt_realtime_transcription_ms = models.PositiveIntegerField(default=0)
     mai_transcription_ms = models.PositiveIntegerField(default=0)
+    processing_status = models.CharField(max_length=40, blank=True, default="")
+    transcript_source = models.CharField(max_length=20, blank=True, default="")
+    transcript_revision = models.PositiveIntegerField(default=0)
+    is_provisional = models.BooleanField(default=False)
+    sync_status = models.CharField(max_length=20, blank=True, default="")
+    recovery_generation = models.PositiveIntegerField(default=0)
+    hybrid_metrics = models.JSONField(default=dict, blank=True)
+    stopped_at = models.DateTimeField(null=True, blank=True)
+    first_transcript_at = models.DateTimeField(null=True, blank=True)
+    final_transcript_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -70,6 +80,8 @@ class Note(models.Model):
 
     @property
     def is_developing(self):
+        if self.display_text.strip():
+            return False
         return self.is_processing
 
     @property
@@ -95,11 +107,14 @@ class Note(models.Model):
     @property
     def source_text(self):
         for value in (
+            self.mai_tidied_text,
             self.gpt_tidied_text,
             self.tidied_text,
+            self.mai_transcript,
             self.gpt_transcript,
             self.boosted_transcript,
             self.raw_transcript,
+            self.apple_speech_transcript,
         ):
             if value.strip():
                 return value
@@ -121,8 +136,26 @@ class Note(models.Model):
         return error if error else "Transcription failed."
 
     @property
+    def status_label(self):
+        if self.is_edited:
+            return ""
+        if self.processing_status == "awaiting_connection" or (
+            self.is_provisional and self.processing_status in {"awaiting_connection", "saved_locally"}
+        ):
+            return "Saved on device"
+        if self.is_provisional or self.processing_status in {
+            "provisional_transcript",
+            "transcription_pending",
+            "retry_pending",
+            "tidying",
+        }:
+            if self.display_text.strip():
+                return "Improving transcription…"
+        return ""
+
+    @property
     def list_preview_text(self):
-        if self.is_processing:
+        if self.is_developing:
             return "Developing…"
         if self.transcription_failed:
             return "Transcription failed"
@@ -137,7 +170,7 @@ class Note(models.Model):
 
     @property
     def preview_line(self):
-        if self.is_processing:
+        if self.is_developing:
             return "Developing…"
         if self.transcription_failed:
             return "Transcription failed"
@@ -289,6 +322,65 @@ class Note(models.Model):
 
     def touch(self):
         self.save(update_fields=["updated_at"])
+
+
+class DeletedNote(models.Model):
+    id = models.UUIDField(primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="deleted_notes")
+    deleted_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "deleted_at"])]
+
+
+class TranscriptionSection(models.Model):
+    UPLOAD_PENDING = "pending"
+    UPLOAD_UPLOADING = "uploading"
+    UPLOAD_UPLOADED = "uploaded"
+    UPLOAD_FAILED = "failed"
+    TRANSCRIBE_PENDING = "pending"
+    TRANSCRIBE_RUNNING = "running"
+    TRANSCRIBE_COMPLETE = "complete"
+    TRANSCRIBE_FAILED = "failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="transcription_sections",
+    )
+    note = models.ForeignKey(
+        Note,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="transcription_sections",
+    )
+    recording_id = models.UUIDField(db_index=True)
+    section_index = models.PositiveIntegerField()
+    start_ms = models.PositiveIntegerField(default=0)
+    end_ms = models.PositiveIntegerField(default=0)
+    overlap_ms = models.PositiveIntegerField(default=0)
+    upload_status = models.CharField(max_length=20, default=UPLOAD_PENDING)
+    transcription_status = models.CharField(max_length=20, default=TRANSCRIBE_PENDING)
+    idempotency_key = models.CharField(max_length=80, unique=True)
+    recovery_generation = models.PositiveIntegerField(default=0)
+    transcript_text = models.TextField(blank=True, default="")
+    words = models.JSONField(default=list, blank=True)
+    billed_seconds = models.FloatField(default=0)
+    attempts = models.PositiveIntegerField(default=0)
+    last_error = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["section_index"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "recording_id", "section_index", "recovery_generation"],
+                name="unique_recording_section_generation",
+            )
+        ]
 
 
 class Album(models.Model):

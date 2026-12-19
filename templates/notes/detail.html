@@ -32,6 +32,8 @@
         {% endfor %}
         {% if note.is_edited %}
           <span class="take-edited-tag">Edited · {{ note.edited_label }}</span>
+        {% elif note.status_label %}
+          <span class="take-edited-tag">{{ note.status_label }}</span>
         {% endif %}
       </p>
       <div class="take-head-aside">
@@ -134,26 +136,6 @@
           <p class="frame-preview">Developing…</p>
           <div class="develop-bar" data-waiting="0"></div>
         </div>
-      {% elif note.has_comparison %}
-        <div class="take-transcripts take-compare">
-          {% for lane in note.comparison_lanes %}
-            <section class="take-transcript-block">
-              <p class="take-transcript-label">
-                <span>{{ lane.title }}</span>
-                {% if lane.time %}<span class="take-transcript-time">{{ lane.time }}</span>{% endif %}
-              </p>
-              {% if lane.pending %}
-                <p class="take-transcript-text take-transcript-pending">Developing…</p>
-              {% elif lane.text %}
-                <div class="take-text take-text-prose">
-                  {{ lane.text|linebreaks }}
-                </div>
-              {% else %}
-                <p class="take-transcript-text">No transcript</p>
-              {% endif %}
-            </section>
-          {% endfor %}
-        </div>
       {% elif note.display_text.strip %}
         <div class="take-text take-text-prose">
           {{ note.display_text|linebreaks }}
@@ -176,6 +158,39 @@
 
 {% block extra_js %}
 <script>
+  (function deferVisibleUpgrade() {
+    const take = document.querySelector(".take-body .take-text-prose");
+    const status = document.querySelector(".take-edited-tag");
+    if (!take || document.querySelector(".take-edit-form")) return;
+    const noteId = "{{ note.id }}";
+    let pendingText = null;
+    const applyPending = () => {
+      if (!pendingText) return;
+      take.textContent = pendingText;
+      pendingText = null;
+      if (status && status.textContent.indexOf("Improving") !== -1) status.remove();
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) applyPending();
+    });
+    window.addEventListener("pagehide", applyPending);
+    const poll = async () => {
+      if (document.hidden) return;
+      try {
+        const response = await fetch(`/api/notes/${noteId}/`, { credentials: "same-origin" });
+        if (!response.ok) return;
+        const body = await response.json();
+        if (body.edited_at) return;
+        const next = (body.mai_tidied_text || body.gpt_tidied_text || body.display_text || "").trim();
+        const current = (take.textContent || "").trim();
+        if (next && next !== current && !body.is_provisional) {
+          pendingText = next;
+        }
+      } catch (err) {}
+    };
+    setInterval(poll, 4000);
+  })();
+
   document.querySelectorAll(".take-text-edit").forEach((textarea) => {
     const resize = () => {
       textarea.style.height = "auto";
