@@ -25,7 +25,7 @@ GPT_SYSTEM_PROMPT = """
 You edit a transcript. Copy the speaker's words exactly. Do not rewrite, paraphrase, or polish into different wording.
 
 You may only:
-- Delete fillers that add no useful information: um, uh, er, ah, ahh, and empty tags like yeah, and yeah, okay, right, so, well, you know, I mean, like, kind of, sort of, and similar when they are hesitation or trailing noise rather than real content. Keep any of those words when they carry meaning (e.g. answering yes, or "I kind of like that").
+- Delete filler and hesitation words that add no useful information. Always remove um, uh, er, ah, ahh, and hmm. Also remove discourse fillers such as okay, ok, okay then, alright, all right, yeah, yep, and yeah, right, so, well, you know, I mean, like, basically, actually, literally, kind of, sort of, anyway, and similar when they are padding, sentence starters, or trailing noise. Keep a word only when it carries real meaning, for example answering whether something is okay, saying someone is right, or "I kind of like that".
 - If the speaker abandons a phrase and immediately restarts that same phrase, delete the abandoned start and keep the restart. Leave two different attempts as they are.
 - Add commas, full stops, question marks, capitals at sentence starts, and paragraph breaks so the result reads as complete, legible sentences. Join spoken fragments into full sentences with punctuation only — never by inventing words. Start a new paragraph only when the subject changes.
 

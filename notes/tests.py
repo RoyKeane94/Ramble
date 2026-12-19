@@ -52,6 +52,8 @@ class TranscriptionConfigApiTests(TestCase):
         self.assertIn("Copy the speaker's words exactly.", prompt)
         self.assertIn("complete, legible sentences", prompt)
         self.assertIn("and yeah", prompt)
+        self.assertIn("okay", prompt)
+        self.assertIn("Always remove um, uh, er, ah, ahh, and hmm.", prompt)
         dumped = json.dumps(body)
         self.assertNotIn("assembly-test", dumped)
         self.assertNotIn("openai-test", dumped)
