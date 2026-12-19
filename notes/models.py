@@ -7,6 +7,16 @@ from django.db.models import Max
 from django.utils import timezone
 
 
+def _format_transcription_ms(ms):
+    try:
+        value = int(ms or 0)
+    except (TypeError, ValueError):
+        return ""
+    if value <= 0:
+        return ""
+    return f"{value / 1000:.1f}s"
+
+
 class Note(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notes")
@@ -39,6 +49,14 @@ class Note(models.Model):
     processing_log = models.TextField(blank=True, default="")
     processing_failed = models.BooleanField(default=False)
     processing_error = models.CharField(max_length=500, blank=True, default="")
+    apple_speech_transcript = models.TextField(blank=True, default="")
+    apple_speech_tidied_text = models.TextField(blank=True, default="")
+    gpt_realtime_transcript = models.TextField(blank=True, default="")
+    gpt_realtime_tidied_text = models.TextField(blank=True, default="")
+    comparison_pending = models.BooleanField(default=False)
+    assembly_transcription_ms = models.PositiveIntegerField(default=0)
+    apple_speech_transcription_ms = models.PositiveIntegerField(default=0)
+    gpt_realtime_transcription_ms = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["-created_at"]
@@ -134,6 +152,43 @@ class Note(models.Model):
         if self.is_edited:
             return self.edited_text
         return self.source_text
+
+    @property
+    def has_comparison(self):
+        return bool(
+            self.comparison_pending
+            or (self.apple_speech_tidied_text or "").strip()
+            or (self.gpt_realtime_tidied_text or "").strip()
+            or (self.apple_speech_transcript or "").strip()
+            or (self.gpt_realtime_transcript or "").strip()
+        )
+
+    @property
+    def comparison_lanes(self):
+        assembly = (self.gpt_tidied_text or "").strip() or (self.display_text or "").strip()
+        apple = (self.apple_speech_tidied_text or "").strip() or (self.apple_speech_transcript or "").strip()
+        gpt = (self.gpt_realtime_tidied_text or "").strip() or (self.gpt_realtime_transcript or "").strip()
+        pending = bool(self.comparison_pending)
+        return [
+            {
+                "title": "AssemblyAI",
+                "text": assembly,
+                "pending": False,
+                "time": _format_transcription_ms(self.assembly_transcription_ms),
+            },
+            {
+                "title": "Apple Speech",
+                "text": apple,
+                "pending": pending and not apple,
+                "time": _format_transcription_ms(self.apple_speech_transcription_ms),
+            },
+            {
+                "title": "GPT-Transcribe",
+                "text": gpt,
+                "pending": pending and not gpt,
+                "time": _format_transcription_ms(self.gpt_realtime_transcription_ms),
+            },
+        ]
 
     @property
     def membership_albums(self):

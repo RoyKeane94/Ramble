@@ -11,6 +11,10 @@ TEXT_FIELDS = (
     "gpt_transcribe_tidied_text",
     "whisper_1_tidied_text",
     "gpt_tidied_text",
+    "apple_speech_transcript",
+    "apple_speech_tidied_text",
+    "gpt_realtime_transcript",
+    "gpt_realtime_tidied_text",
     "edited_text",
 )
 

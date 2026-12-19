@@ -134,6 +134,26 @@
           <p class="frame-preview">Developing…</p>
           <div class="develop-bar" data-waiting="0"></div>
         </div>
+      {% elif note.has_comparison %}
+        <div class="take-transcripts take-compare">
+          {% for lane in note.comparison_lanes %}
+            <section class="take-transcript-block">
+              <p class="take-transcript-label">
+                <span>{{ lane.title }}</span>
+                {% if lane.time %}<span class="take-transcript-time">{{ lane.time }}</span>{% endif %}
+              </p>
+              {% if lane.pending %}
+                <p class="take-transcript-text take-transcript-pending">Developing…</p>
+              {% elif lane.text %}
+                <div class="take-text take-text-prose">
+                  {{ lane.text|linebreaks }}
+                </div>
+              {% else %}
+                <p class="take-transcript-text">No transcript</p>
+              {% endif %}
+            </section>
+          {% endfor %}
+        </div>
       {% elif note.display_text.strip %}
         <div class="take-text take-text-prose">
           {{ note.display_text|linebreaks }}

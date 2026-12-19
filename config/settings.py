@@ -266,6 +266,9 @@ ASSEMBLYAI_STREAM_TERMINATE_TIMEOUT_SECONDS = float(
     os.environ.get("ASSEMBLYAI_STREAM_TERMINATE_TIMEOUT_SECONDS", "5") or "5"
 )
 OPENAI_TIDY_MODEL = os.environ.get("OPENAI_TIDY_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+OPENAI_TRANSCRIBE_MODEL = (
+    os.environ.get("OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe").strip() or "gpt-transcribe"
+)
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
 STRIPE_PUBLISHABLE_KEY = os.environ.get("STRIPE_PUBLISHABLE_KEY", "").strip()
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()

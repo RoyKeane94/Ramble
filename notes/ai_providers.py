@@ -61,6 +61,10 @@ def tidy_model() -> str:
     return getattr(settings, "OPENAI_TIDY_MODEL", "gpt-4o-mini")
 
 
+def transcribe_model() -> str:
+    return getattr(settings, "OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe")
+
+
 def language_code() -> str:
     return getattr(settings, "ASSEMBLYAI_LANGUAGE_CODE", "en_uk")
 
@@ -95,6 +99,7 @@ def public_ai_config() -> dict:
         "openai": {
             "configured": openai_configured(),
             "tidy_model": tidy_model(),
+            "transcribe_model": transcribe_model(),
             "system_prompt": GPT_SYSTEM_PROMPT,
         },
     }

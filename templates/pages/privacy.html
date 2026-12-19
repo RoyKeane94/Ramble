@@ -48,7 +48,7 @@
       </ul>
       <p>We store this content in our PostgreSQL database on <strong>EU servers</strong>, linked to your account, so it syncs between the app and the web.</p>
       <h3>Audio</h3>
-      <p><strong>Audio files are stored on your phone.</strong> They remain on your device in the app’s local storage. We do not store your audio files on Ramble’s servers. To transcribe a Ramble, the audio is sent through our servers to our transcription provider (see below) for processing. AssemblyAI keeps uploaded audio for up to 48 hours and the transcript for up to 30 days, unless a shorter retention setting is applied.</p>
+      <p><strong>Audio files are stored on your phone.</strong> They remain on your device in the app’s local storage. We do not store your audio files on Ramble’s servers. To transcribe a Ramble, the audio is sent to our transcription providers (see below) for processing. AssemblyAI keeps uploaded audio for up to 48 hours and the transcript for up to 30 days, unless a shorter retention setting is applied. During recording, audio may also be streamed to OpenAI for a comparison transcript; that stream is committed for transcription only after you stop.</p>
       <h3>Waitlist</h3>
       <p>If you submit your email on our marketing site to join the waitlist, we use that address only to contact you about Ramble (for example launch news). You can ask us to remove it at any time.</p>
       <h3>Usage and diagnostics</h3>
@@ -78,14 +78,14 @@
       <p>We rely on trusted providers to run Ramble. They process your data to provide their services to us, under their terms. We have opted out of AssemblyAI’s model training programme:</p>
       <ul>
         <li><strong>AssemblyAI</strong> — speech-to-text. Audio you choose to transcribe is uploaded to AssemblyAI for transcription. We follow AssemblyAI’s terms and data policies for API use.</li>
-        <li><strong>OpenAI</strong> — text tidying. We send transcript text to OpenAI’s API so fillers can be removed and punctuation added, without changing your meaning. We follow OpenAI’s terms and data policies for API use.</li>
+        <li><strong>OpenAI</strong> — text tidying, and GPT-Transcribe comparison. We send transcript text to OpenAI’s API so fillers can be removed and punctuation added, without changing your meaning. For comparison takes, audio is also streamed to OpenAI while you speak and transcribed after you stop. We follow OpenAI’s terms and data policies for API use.</li>
         <li><strong>Resend</strong> — email. We use Resend to send account emails such as welcome and check-in messages. Resend receives your email address and stores it in the United States.</li>
         <li><strong>Stripe</strong> — payment processing when you pay on the web. Stripe handles payment details; we receive billing status and limited customer information needed to manage your subscription or purchase.</li>
         <li><strong>Hosting</strong> — the web app and PostgreSQL database are hosted on cloud infrastructure (including Railway) on <strong>EU servers</strong>.</li>
         <li><strong>Google Fonts</strong> — the website loads the Inter typeface from Google; your browser may request fonts from Google’s servers (see Google’s privacy policy).</li>
         <li><strong>Apple</strong> — if you download the app from the App Store, Apple processes purchase and device information under Apple’s policies.</li>
       </ul>
-      <p>On-device transcription (for example when cloud keys are not configured in development builds) may use Apple’s on-device speech frameworks; that processing stays on your device.</p>
+      <p>Apple Speech comparison uses on-device speech frameworks; that processing stays on your device.</p>
     </section>
 
     <section class="legal-section">
