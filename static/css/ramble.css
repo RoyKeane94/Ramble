@@ -3096,6 +3096,14 @@ textarea.blog-input {
   color: var(--muted);
 }
 
+.legal-lede p {
+  margin: 0 0 12px;
+}
+
+.legal-lede p:last-child {
+  margin-bottom: 0;
+}
+
 .legal-section {
   margin-bottom: 32px;
 }
