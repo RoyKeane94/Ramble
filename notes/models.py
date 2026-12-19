@@ -150,7 +150,7 @@ class Note(models.Model):
             "tidying",
         }:
             if self.display_text.strip():
-                return "Improving transcription…"
+                return "Better transcription coming…"
         return ""
 
     @property

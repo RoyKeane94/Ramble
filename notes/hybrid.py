@@ -61,7 +61,7 @@ def _env_float(name: str, default: float) -> float:
 def hybrid_config() -> dict:
     return {
         "enabled": _env_bool("HYBRID_TRANSCRIPTION_ENABLED", True),
-        "microsoft_wait_threshold_ms": max(0, _env_int("MICROSOFT_WAIT_THRESHOLD_MS", 20000)),
+        "microsoft_wait_threshold_ms": max(0, _env_int("MICROSOFT_WAIT_THRESHOLD_MS", 3000)),
         "chunk_seconds": max(1.0, _env_float("TRANSCRIPTION_CHUNK_SECONDS", 15.0)),
         "min_chunk_seconds": max(1.0, _env_float("TRANSCRIPTION_MIN_CHUNK_SECONDS", 13.0)),
         "overlap_seconds": max(0.0, _env_float("TRANSCRIPTION_OVERLAP_SECONDS", 2.0)),
@@ -410,7 +410,7 @@ def select_transcript_on_stop(snapshot: StopSnapshot, *, threshold_ms: int | Non
             wait_for_microsoft=False,
             tidy=False,
             processing_status="provisional_transcript",
-            status_label="Improving transcription…",
+            status_label="Better transcription coming…",
         )
 
     if microsoft_ready:

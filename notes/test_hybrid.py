@@ -146,32 +146,20 @@ class HybridStopSelectionTests(TestCase):
         self.assertEqual(session.displayed, MICROSOFT)
         self.assertEqual(session.metrics.stop_to_first_transcript_ms, 1500)
 
-    def test_microsoft_ready_in_3500_ms_uses_microsoft(self):
-        session = HybridSessionSimulator(
-            duration=12,
-            apple_text=APPLE,
-            microsoft_full_text=MICROSOFT,
-            microsoft_complete_at_ms=3500,
-        )
-        decision = session.press_stop()
-        self.assertEqual(decision.scenario, "A")
-        self.assertEqual(session.displayed, MICROSOFT)
-        self.assertEqual(session.metrics.stop_to_first_transcript_ms, 3500)
-
-    def test_microsoft_ready_in_21000_ms_falls_back_to_apple(self):
+    def test_microsoft_ready_in_3500_ms_falls_back_to_apple(self):
         session = HybridSessionSimulator(
             duration=12,
             apple_text=APPLE,
             apple_complete_at_ms=0,
             microsoft_full_text=MICROSOFT,
-            microsoft_complete_at_ms=21_000,
+            microsoft_complete_at_ms=3500,
         )
         decision = session.press_stop()
         self.assertEqual(decision.scenario, "B")
         self.assertEqual(session.displayed, APPLE)
         self.assertTrue(session.provisional)
         self.assertEqual(session.status, "provisional_transcript")
-        upgraded = session.finish_microsoft(21_000)
+        upgraded = session.finish_microsoft(3500)
         self.assertTrue(upgraded["applied"])
         self.assertEqual(session.source, "microsoft")
         self.assertTrue(session.metrics.upgraded)
@@ -185,8 +173,7 @@ class HybridStopSelectionTests(TestCase):
             microsoft_complete_at_ms=10_000,
         )
         session.press_stop()
-        self.assertEqual(session.source, "microsoft")
-        self.assertEqual(session.displayed, LONG_MICROSOFT)
+        self.assertEqual(session.source, "apple")
         result = session.finish_microsoft(10_000)
         self.assertTrue(result["applied"])
         self.assertEqual(session.displayed, LONG_MICROSOFT)
@@ -268,12 +255,12 @@ class HybridStopSelectionTests(TestCase):
             apple_text="",
             apple_available=False,
             microsoft_full_text=MICROSOFT,
-            microsoft_complete_at_ms=21_000,
+            microsoft_complete_at_ms=3500,
         )
         decision = session.press_stop()
         self.assertEqual(decision.scenario, "D")
         self.assertEqual(session.displayed, "")
-        result = session.finish_microsoft(21_000)
+        result = session.finish_microsoft(3500)
         self.assertTrue(result["applied"])
         self.assertEqual(session.displayed, MICROSOFT)
         self.assertTrue(session.audio_retained)
@@ -284,7 +271,7 @@ class HybridStopSelectionTests(TestCase):
             apple_text="",
             apple_available=True,
             microsoft_full_text=MICROSOFT,
-            microsoft_complete_at_ms=21_000,
+            microsoft_complete_at_ms=3500,
         )
         decision = session.press_stop()
         self.assertIn(decision.scenario, {"D", "B"})
@@ -362,11 +349,11 @@ class HybridStopSelectionTests(TestCase):
             duration=12,
             apple_text=APPLE,
             microsoft_full_text=MICROSOFT,
-            microsoft_complete_at_ms=21_000,
+            microsoft_complete_at_ms=3500,
         )
         session.press_stop()
         session.viewing = True
-        result = session.finish_microsoft(21_000)
+        result = session.finish_microsoft(3500)
         self.assertEqual(result["reason"], "deferred_visible")
         self.assertEqual(session.displayed, APPLE)
         session.leave_screen()
@@ -377,11 +364,11 @@ class HybridStopSelectionTests(TestCase):
             duration=12,
             apple_text=APPLE,
             microsoft_full_text=MICROSOFT,
-            microsoft_complete_at_ms=21_000,
+            microsoft_complete_at_ms=3500,
         )
         session.press_stop()
         session.delete()
-        result = session.finish_microsoft(21_000)
+        result = session.finish_microsoft(3500)
         self.assertEqual(result["reason"], "deleted")
         self.assertTrue(session.microsoft_cancelled)
         self.assertEqual(session.displayed, "")
@@ -415,7 +402,7 @@ class HybridStopSelectionTests(TestCase):
     def test_neither_ready_saves_pending(self):
         decision = select_transcript_on_stop(
             StopSnapshot(
-                elapsed_ms=20000,
+                elapsed_ms=3000,
                 online=True,
                 microsoft_complete=False,
                 apple_text="",
