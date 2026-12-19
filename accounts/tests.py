@@ -43,18 +43,25 @@ class AuthPageTests(TestCase):
         response = self.client.get("/register/")
         self.assertEqual(response.status_code, 404)
 
-    def test_register_api_creates_inactive_account(self):
+    def test_register_api_requires_apple_payment(self):
         response = self.client.post(
             "/api/auth/register/",
             {"email": "new@example.com", "password": "password12"},
             content_type="application/json",
         )
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.json()["email"], "new@example.com")
-        self.assertFalse(response.json()["account_active"])
-        user = User.objects.get(email="new@example.com")
-        self.assertFalse(user.account_active)
-        self.assertTrue(user.check_password("password12"))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("free trial", response.json()["detail"])
+        self.assertFalse(User.objects.filter(email="new@example.com").exists())
+
+    def test_signup_check_does_not_create_account(self):
+        response = self.client.post(
+            "/api/auth/signup-check/",
+            {"email": "new@example.com", "password": "password12"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["available"])
+        self.assertFalse(User.objects.filter(email="new@example.com").exists())
 
     def test_signup_page_shows_price(self):
         response = self.client.get(reverse("signup"))
@@ -1285,12 +1292,30 @@ class AppleBillingAPITests(TestCase):
 
     def test_register_rejects_duplicate_email(self):
         response = self.client.post(
-            "/api/auth/register/",
+            "/api/auth/signup-check/",
             {"email": "Apple@example.com", "password": "password12"},
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("already exists", response.json()["detail"])
+
+    @patch("accounts.apple_billing.verify_signed_transaction")
+    def test_register_creates_account_only_after_apple_payment(self, mock_verify):
+        mock_verify.return_value = _apple_transaction()
+        response = self.client.post(
+            "/api/auth/register/",
+            {
+                "email": "paid@example.com",
+                "password": "password12",
+                "signed_transaction": "signed-jws",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.json()["account_active"])
+        user = User.objects.get(email="paid@example.com")
+        self.assertTrue(user.account_active)
+        self.assertEqual(user.apple_original_transaction_id, "1000001")
 
     @patch("accounts.apple_billing.verify_signed_transaction")
     def test_verify_activates_account(self, mock_verify):

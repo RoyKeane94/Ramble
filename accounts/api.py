@@ -10,7 +10,11 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-from .apple_billing import AppleBillingError, attach_transaction_to_user
+from .apple_billing import (
+    AppleBillingError,
+    attach_transaction_to_user,
+    create_account_after_apple_payment,
+)
 from .lockout import LOCKOUT_MESSAGE
 
 User = get_user_model()
@@ -38,34 +42,69 @@ def login(request):
     return Response(_token_payload(user))
 
 
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def register(request):
-    """Create a Ramble account from the iPhone app. Access starts after Apple confirms payment."""
+def _validated_signup_credentials(request):
     email = (request.data.get("email") or "").strip()
     password = request.data.get("password") or ""
     if not email or not password:
-        return Response(
+        return None, None, Response(
             {"detail": "Email and password are required."},
             status=status.HTTP_400_BAD_REQUEST,
         )
     try:
         validate_email(email)
     except ValidationError:
-        return Response({"detail": "Enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
+        return None, None, Response(
+            {"detail": "Enter a valid email address."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     email = User.objects.normalize_email(email)
     if User.objects.filter(email__iexact=email).exists():
-        return Response(
+        return None, None, Response(
             {"detail": "An account with this email already exists."},
             status=status.HTTP_400_BAD_REQUEST,
         )
     try:
         validate_password(password)
     except ValidationError as exc:
-        return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        return None, None, Response(
+            {"detail": " ".join(exc.messages)},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return email, password, None
 
-    user = User.objects.create_user(email=email, password=password, account_active=False)
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def signup_check(request):
+    """Validate iPhone signup details without creating an account."""
+    email, _password, error = _validated_signup_credentials(request)
+    if error is not None:
+        return error
+    return Response({"email": email, "available": True})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def register(request):
+    """Create a Ramble account only after Apple confirms the subscription payment."""
+    email, password, error = _validated_signup_credentials(request)
+    if error is not None:
+        return error
+    signed_transaction = (request.data.get("signed_transaction") or "").strip()
+    if not signed_transaction:
+        return Response(
+            {"detail": "Start the free trial to create your account."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        user = create_account_after_apple_payment(
+            email=email,
+            password=password,
+            signed_transaction=signed_transaction,
+        )
+    except AppleBillingError as exc:
+        return Response({"detail": str(exc)}, status=exc.status)
     return Response(_token_payload(user), status=status.HTTP_201_CREATED)
 
 

@@ -332,6 +332,30 @@ def apply_apple_transaction(user, transaction_info: AppleTransaction, *, notific
 
 
 @transaction.atomic
+def create_account_after_apple_payment(*, email: str, password: str, signed_transaction: str):
+    """Create the Ramble account only after Apple has confirmed a valid subscription."""
+    transaction_info = refresh_from_app_store(verify_signed_transaction(signed_transaction))
+    status = _status_for_transaction(transaction_info)
+    if status in {"revoked", "refunded", "expired"}:
+        raise AppleBillingError("That Apple subscription is no longer active.")
+
+    existing_purchase = (
+        User.objects.select_for_update()
+        .filter(apple_original_transaction_id=transaction_info.original_transaction_id)
+        .first()
+    )
+    if existing_purchase is not None:
+        raise AppleBillingError(
+            "This Apple subscription is already attached to another Ramble account."
+        )
+    if User.objects.select_for_update().filter(email__iexact=email).exists():
+        raise AppleBillingError("An account with this email already exists.")
+
+    user = User.objects.create_user(email=email, password=password, account_active=False)
+    return apply_apple_transaction(user, transaction_info)
+
+
+@transaction.atomic
 def attach_transaction_to_user(user, signed_transaction: str):
     transaction_info = refresh_from_app_store(verify_signed_transaction(signed_transaction))
     existing = (
