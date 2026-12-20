@@ -51,6 +51,8 @@ class AppleTransaction:
     offer_type: int | None
     environment: str
     store_status: str = ""
+    auto_renew: bool | None = None
+    grace_expires_at: datetime | None = None
 
 
 def apple_product_id() -> str:
@@ -105,6 +107,17 @@ def _api_client_for(environment_name: str):
     )
 
 
+def _read_renewal(info, signed):
+    if not signed:
+        return
+    renewal = _verifier_for(info.environment).verify_and_decode_renewal_info(signed)
+    if renewal.originalTransactionId != info.original_transaction_id:
+        raise AppleBillingError("Subscription details do not match.")
+    if renewal.rawAutoRenewStatus in (0, 1):
+        info.auto_renew = bool(renewal.rawAutoRenewStatus)
+    info.grace_expires_at = _ms_to_datetime(renewal.gracePeriodExpiresDate)
+
+
 def refresh_from_app_store(transaction_info: AppleTransaction) -> AppleTransaction:
     """Ask Apple for the current subscription state when the server API key is configured."""
     if not apple_api_configured():
@@ -138,7 +151,12 @@ def refresh_from_app_store(transaction_info: AppleTransaction) -> AppleTransacti
 
     signed_transaction = getattr(matched, "signedTransactionInfo", None)
     if signed_transaction:
-        transaction_info = verify_signed_transaction(signed_transaction)
+        latest = verify_signed_transaction(signed_transaction)
+        if latest.original_transaction_id != transaction_info.original_transaction_id:
+            raise AppleBillingError("Subscription details do not match.")
+        latest.auto_renew = transaction_info.auto_renew
+        transaction_info = latest
+    _read_renewal(transaction_info, getattr(matched, "signedRenewalInfo", None))
 
     status = getattr(matched, "status", None)
     if status == Status.EXPIRED:
@@ -293,6 +311,8 @@ def _status_for_transaction(transaction: AppleTransaction, *, notification_type=
     if notification_type in INACTIVE_NOTIFICATIONS:
         return INACTIVE_NOTIFICATIONS[notification_type]
     if notification_type == "DID_FAIL_TO_RENEW":
+        if transaction.grace_expires_at and transaction.grace_expires_at > timezone.now():
+            return "grace"
         return "billing_retry"
     if transaction.expires_at and transaction.expires_at <= timezone.now():
         return "expired"
@@ -305,12 +325,23 @@ def _user_for_original_transaction(original_transaction_id: str):
     original_transaction_id = (original_transaction_id or "").strip()
     if not original_transaction_id:
         return None
-    return User.objects.filter(apple_original_transaction_id=original_transaction_id).first()
+    return User.objects.select_for_update().filter(apple_original_transaction_id=original_transaction_id).first()
 
 
 def apply_apple_transaction(user, transaction_info: AppleTransaction, *, notification_type=""):
     status = _status_for_transaction(transaction_info, notification_type=notification_type)
     was_active = bool(user.account_active)
+    same = user.apple_original_transaction_id == transaction_info.original_transaction_id
+    if same and not notification_type and not transaction_info.store_status:
+        # Replaying the last purchase cannot undo a later refund or billing failure.
+        if user.apple_expires_at and (not transaction_info.expires_at or
+                                      transaction_info.expires_at <= user.apple_expires_at):
+            if not transaction_info.revocation_date:
+                refresh_account_active(user)
+                return user
+    if not same or transaction_info.auto_renew is not None:
+        user.apple_auto_renew = transaction_info.auto_renew
+    user.apple_grace_expires_at = transaction_info.grace_expires_at if status == "grace" else None
     user.apple_original_transaction_id = transaction_info.original_transaction_id
     user.apple_product_id = transaction_info.product_id
     user.apple_expires_at = transaction_info.expires_at
@@ -319,6 +350,8 @@ def apply_apple_transaction(user, transaction_info: AppleTransaction, *, notific
         update_fields=[
             "apple_original_transaction_id",
             "apple_product_id",
+            "apple_auto_renew",
+            "apple_grace_expires_at",
             "apple_expires_at",
             "apple_subscription_status",
         ]
@@ -336,7 +369,8 @@ def create_account_after_apple_payment(*, email: str, password: str, signed_tran
     """Create the Ramble account only after Apple has confirmed a valid subscription."""
     transaction_info = refresh_from_app_store(verify_signed_transaction(signed_transaction))
     status = _status_for_transaction(transaction_info)
-    if status in {"revoked", "refunded", "expired"}:
+    if (status not in {"active", "trialing"} or not transaction_info.expires_at
+            or transaction_info.expires_at <= timezone.now()):
         raise AppleBillingError("That Apple subscription is no longer active.")
 
     existing_purchase = (
@@ -392,7 +426,14 @@ def handle_apple_notification(signed_payload: str) -> None:
         data = getattr(payload, "data", None)
         signed_transaction = getattr(data, "signedTransactionInfo", None) if data else None
         if signed_transaction:
-            transaction_info = refresh_from_app_store(verify_signed_transaction(signed_transaction))
+            transaction_info = verify_signed_transaction(signed_transaction)
+            _read_renewal(transaction_info, getattr(data, "signedRenewalInfo", None))
+            if notification_type == "DID_CHANGE_RENEWAL_STATUS":
+                subtype = getattr(payload, "subtype", None)
+                subtype = getattr(subtype, "value", subtype) or getattr(payload, "rawSubtype", "")
+                if subtype in {"AUTO_RENEW_ENABLED", "AUTO_RENEW_DISABLED"}:
+                    transaction_info.auto_renew = subtype == "AUTO_RENEW_ENABLED"
+            transaction_info = refresh_from_app_store(transaction_info)
             user = _user_for_original_transaction(transaction_info.original_transaction_id)
             if user is None:
                 log.info(
@@ -400,6 +441,12 @@ def handle_apple_notification(signed_payload: str) -> None:
                     notification_type,
                     transaction_info.original_transaction_id,
                 )
+            elif notification_type == "DID_CHANGE_RENEWAL_STATUS" and not transaction_info.store_status:
+                # Turning renewal off doesn't revoke a paid period or restore a refund.
+                if transaction_info.auto_renew is not None:
+                    user.apple_auto_renew = transaction_info.auto_renew
+                    user.save(update_fields=["apple_auto_renew"])
+                refresh_account_active(user)
             else:
                 apply_apple_transaction(
                     user, transaction_info, notification_type=notification_type

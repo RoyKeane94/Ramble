@@ -84,6 +84,11 @@ def assembly_seconds_for_user(user, now=None):
 
 
 def usage_for_user(user):
+    from accounts.entitlements import apple_entitled, refresh_account_active
+
+    if getattr(user, "apple_original_transaction_id", ""):
+        refresh_account_active(user)
+
     used = assembly_seconds_for_user(user) / 60.0
     cap = cap_for_user(user)
     remaining = max(0.0, cap - used)
@@ -116,5 +121,10 @@ def usage_for_user(user):
         "remaining_copy": remaining_copy,
         "used_percent": min(100.0, (used / cap) * 100.0) if cap else 0.0,
         "is_exhausted": remaining <= 0,
+        "apple_status": (user.apple_subscription_status if apple_entitled(user) else "inactive")
+                        if getattr(user, "apple_original_transaction_id", "") else "",
+        "apple_auto_renew": getattr(user, "apple_auto_renew", None),
+        "apple_access_until": (user.apple_grace_expires_at if user.apple_subscription_status == "grace"
+                               else user.apple_expires_at) if apple_entitled(user) else None,
         "account_active": bool(getattr(user, "account_active", True)),
     }

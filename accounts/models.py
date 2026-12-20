@@ -70,6 +70,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     apple_original_transaction_id = models.CharField(
         max_length=64, blank=True, default="", db_index=True
     )
+    apple_auto_renew = models.BooleanField(null=True)
+    apple_grace_expires_at = models.DateTimeField(null=True, blank=True)
     apple_product_id = models.CharField(max_length=128, blank=True, default="")
     apple_expires_at = models.DateTimeField(null=True, blank=True)
     apple_subscription_status = models.CharField(max_length=32, blank=True, default="")
@@ -78,6 +80,15 @@ class User(AbstractBaseUser, PermissionsMixin):
         blank=True,
         help_text="When the day-3 check-in email was queued with Resend.",
     )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["apple_original_transaction_id"],
+                condition=~models.Q(apple_original_transaction_id=""),
+                name="unique_apple_subscription_owner",
+            )
+        ]
 
     objects = UserManager()
 

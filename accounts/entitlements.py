@@ -16,12 +16,13 @@ def apple_entitled(user) -> bool:
     status = (getattr(user, "apple_subscription_status", "") or "").strip()
     if status in APPLE_INACTIVE_STATUSES:
         return False
-    if status in {"grace", "billing_retry"}:
-        return True
-    expires_at = getattr(user, "apple_expires_at", None)
-    if expires_at is None:
-        return status in {"active", "trialing"}
-    return expires_at > timezone.now()
+    if status == "grace":
+        deadline = user.apple_grace_expires_at
+    elif status in {"active", "trialing"}:
+        deadline = user.apple_expires_at
+    else:
+        return False
+    return deadline is not None and deadline > timezone.now()
 
 
 def has_billing_record(user) -> bool:
@@ -38,6 +39,20 @@ def entitled(user) -> bool:
         return True
     # Accounts created before billing existed stay usable until a billing record appears.
     return bool(getattr(user, "account_active", False)) and not has_billing_record(user)
+
+
+def expire_apple_access():
+    """Expire stale access even when the device stays offline and no webhook arrives."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+
+    now = timezone.now()
+    valid = (Q(apple_subscription_status__in=["active", "trialing"], apple_expires_at__gt=now)
+             | Q(apple_subscription_status="grace", apple_grace_expires_at__gt=now))
+    return (get_user_model().objects.filter(account_active=True)
+            .exclude(apple_original_transaction_id="")
+            .exclude(subscription_status__in=STRIPE_ACTIVE_STATUSES)
+            .exclude(valid).update(account_active=False))
 
 
 def refresh_account_active(user, *, save=True) -> bool:

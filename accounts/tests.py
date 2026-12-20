@@ -1,8 +1,11 @@
 from datetime import timedelta
+from types import SimpleNamespace
+
 from unittest.mock import MagicMock, patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -15,6 +18,7 @@ from .emails import (
     send_check_in_email,
     send_welcome_email,
 )
+from .entitlements import expire_apple_access
 from .kpi import format_duration, user_kpis
 from .apple_billing import AppleTransaction, apply_apple_transaction
 from .models import CrmContact, PendingSignup, ProcessedAppleNotification, ProcessedStripeEvent
@@ -1430,6 +1434,85 @@ class AppleBillingAPITests(TestCase):
         self.assertEqual(ProcessedAppleNotification.objects.count(), 1)
         self.user.refresh_from_db()
         self.assertFalse(self.user.account_active)
+
+    @patch("accounts.apple_billing.verify_signed_transaction")
+    def test_retry_after_lost_registration_response(self, verify):
+        verify.return_value = _apple_transaction()
+        body = dict(email="recover@example.com", password="password12", signed_transaction="jws")
+
+        def register():
+            return self.client.post("/api/auth/register/", body, content_type="application/json")
+
+        first = register()
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(register().json()["token"], first.json()["token"])
+        self.assertEqual(User.objects.filter(email=body["email"]).count(), 1)
+        verify.return_value = _apple_transaction(original_transaction_id="different")
+        self.assertNotIn("token", register().json())
+        verify.return_value = _apple_transaction()
+        body["password"] = "incorrect-password"
+        self.assertNotIn("token", register().json())
+
+    def test_subscription_owner_unique_but_blank_allowed(self):
+        apply_apple_transaction(self.user, _apple_transaction())
+        other = User.objects.create_user("other@example.com")
+        User.objects.create_user("another@example.com")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.filter(pk=other.pk).update(apple_original_transaction_id="1000001")
+
+    def test_missed_expiry_disables_access_on_profile_and_sweep(self):
+        apply_apple_transaction(self.user, _apple_transaction())
+        self.user.apple_expires_at = timezone.now() - timedelta(seconds=1)
+        self.user.save()
+        response = self.client.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Token {self.token}")
+        self.assertFalse(response.json()["account_active"])
+        denied = self.client.post(reverse("api-transcription-stream-token"),
+                                  HTTP_AUTHORIZATION=f"Token {self.token}")
+        self.assertEqual(denied.status_code, 403)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.account_active)
+        User.objects.filter(pk=self.user.pk).update(account_active=True)
+        self.assertEqual(expire_apple_access(), 1)
+        User.objects.filter(pk=self.user.pk).update(account_active=True, subscription_status="active")
+        self.assertEqual(expire_apple_access(), 0)
+
+    def test_billing_retry_only_allows_confirmed_unexpired_grace(self):
+        apply_apple_transaction(self.user, _apple_transaction(store_status="billing_retry"))
+        self.assertFalse(self.user.account_active)
+        apply_apple_transaction(self.user, _apple_transaction(store_status="grace"))
+        self.assertFalse(self.user.account_active)
+        apply_apple_transaction(self.user, _apple_transaction(
+            store_status="grace", grace_expires_at=timezone.now() + timedelta(hours=1)))
+        self.assertTrue(self.user.account_active)
+        self.assertEqual(expire_apple_access(), 0)
+        self.user.apple_grace_expires_at = timezone.now() - timedelta(seconds=1)
+        self.user.save()
+        self.assertEqual(expire_apple_access(), 1)
+
+    @patch("accounts.apple_billing.verify_signed_notification")
+    @patch("accounts.apple_billing.verify_signed_transaction")
+    def test_cancel_resume_expiry_and_restart(self, verify, notification):
+        verify.return_value = _apple_transaction()
+        apply_apple_transaction(self.user, verify.return_value)
+
+        def send(kind, subtype=""):
+            notification.return_value = SimpleNamespace(
+                notificationType=kind, subtype=subtype, data=SimpleNamespace(signedTransactionInfo="tx"))
+            result = self.client.post("/api/apple/notifications/", {"signedPayload": "payload"},
+                                      content_type="application/json")
+            self.assertEqual(result.status_code, 200)
+            self.user.refresh_from_db()
+
+        send("DID_CHANGE_RENEWAL_STATUS", "AUTO_RENEW_DISABLED")
+        self.assertFalse(self.user.apple_auto_renew)
+        self.assertTrue(self.user.account_active)
+        send("DID_CHANGE_RENEWAL_STATUS", "AUTO_RENEW_ENABLED")
+        self.assertTrue(self.user.apple_auto_renew)
+        send("EXPIRED")
+        self.assertFalse(self.user.account_active)
+        verify.return_value = _apple_transaction(expires_at=timezone.now() + timedelta(days=30))
+        send("SUBSCRIBED")
+        self.assertTrue(self.user.account_active)
 
     def test_settings_shows_apple_billing_copy(self):
         apply_apple_transaction(self.user, _apple_transaction(offer_type=None))

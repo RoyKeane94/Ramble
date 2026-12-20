@@ -2,7 +2,9 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import status, viewsets
 from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
+
+from accounts.entitlements import refresh_account_active
 from rest_framework.response import Response
 
 from .ai_providers import (
@@ -24,6 +26,16 @@ from .hybrid_apply import (
 from .models import Album, Note, TranscriptionSection
 from .serializers import AlbumSerializer, NoteSerializer
 from .usage import usage_for_user
+
+
+class RecordingAccess(BasePermission):
+    message = "Your subscription has ended. Restart it to record."
+
+    def has_permission(self, request, view):
+        user = request.user
+        if user.apple_original_transaction_id:
+            return refresh_account_active(user)
+        return user.account_active
 
 
 class NoteViewSet(viewsets.ModelViewSet):
@@ -105,7 +117,7 @@ def transcription_config(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, RecordingAccess])
 def transcription_stream_token(request):
     """Mint a short-lived AssemblyAI streaming token for the authenticated client."""
     data = request.data if isinstance(request.data, dict) else {}
@@ -130,7 +142,7 @@ def transcription_stream_token(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, RecordingAccess])
 @parser_classes([MultiPartParser, FormParser])
 def transcription_mai(request):
     """Proxy a comparison take to OpenRouter MAI-Transcribe. Audio is not stored."""
@@ -166,7 +178,7 @@ def _int_field(data, key, default=0):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, RecordingAccess])
 @parser_classes([MultiPartParser, FormParser])
 def transcription_mai_section(request):
     """Transcribe one Microsoft section. Idempotent and safe to retry."""

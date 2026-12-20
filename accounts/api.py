@@ -1,5 +1,6 @@
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.db import IntegrityError
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 
@@ -10,6 +11,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
+from . import apple_billing
 from .apple_billing import (
     AppleBillingError,
     attach_transaction_to_user,
@@ -42,7 +44,7 @@ def login(request):
     return Response(_token_payload(user))
 
 
-def _validated_signup_credentials(request):
+def _validated_signup_credentials(request, *, registration=False):
     email = (request.data.get("email") or "").strip()
     password = request.data.get("password") or ""
     if not email or not password:
@@ -59,7 +61,7 @@ def _validated_signup_credentials(request):
         )
 
     email = User.objects.normalize_email(email)
-    if User.objects.filter(email__iexact=email).exists():
+    if not registration and User.objects.filter(email__iexact=email).exists():
         return None, None, Response(
             {"detail": "An account with this email already exists."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -87,8 +89,8 @@ def signup_check(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def register(request):
-    """Create a Ramble account only after Apple confirms the subscription payment."""
-    email, password, error = _validated_signup_credentials(request)
+    """Create a Ramble account after Apple confirms a trial or paid subscription."""
+    email, password, error = _validated_signup_credentials(request, registration=True)
     if error is not None:
         return error
     signed_transaction = (request.data.get("signed_transaction") or "").strip()
@@ -98,11 +100,22 @@ def register(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     try:
+        existing = User.objects.filter(email__iexact=email).first()
+        if existing:
+            info = apple_billing.verify_signed_transaction(signed_transaction)
+            if existing.apple_original_transaction_id == info.original_transaction_id:
+                user = authenticate(request._request, username=existing.email, password=password)
+                if user and user.pk == existing.pk:
+                    return Response(_token_payload(user))
+            raise AppleBillingError("This account already exists. Please sign in.")
         user = create_account_after_apple_payment(
             email=email,
             password=password,
             signed_transaction=signed_transaction,
         )
+    except IntegrityError:
+        return Response({"detail": "Account or subscription already registered. Please sign in."},
+                        status=status.HTTP_409_CONFLICT)
     except AppleBillingError as exc:
         return Response({"detail": str(exc)}, status=exc.status)
     return Response(_token_payload(user), status=status.HTTP_201_CREATED)
@@ -114,6 +127,9 @@ def verify_apple(request):
     signed_transaction = (request.data.get("signed_transaction") or "").strip()
     try:
         user = attach_transaction_to_user(request.user, signed_transaction)
+    except IntegrityError:
+        return Response({"detail": "Account or subscription already registered. Please sign in."},
+                        status=status.HTTP_409_CONFLICT)
     except AppleBillingError as exc:
         return Response({"detail": str(exc)}, status=exc.status)
     payload = {"email": user.email}
