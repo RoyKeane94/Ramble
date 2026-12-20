@@ -3,12 +3,12 @@
 
 {% block html_lang %}en-GB{% endblock %}
 
-{% block title %}Ramble — The easiest way to get it down.{% endblock %}
-{% block meta_description %}Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.{% endblock %}
-{% block og_title %}Ramble — The easiest way to get it down.{% endblock %}
-{% block og_description %}Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.{% endblock %}
-{% block twitter_title %}Ramble — The easiest way to get it down.{% endblock %}
-{% block twitter_description %}Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.{% endblock %}
+{% block title %}Ramble — Easier said than typed.{% endblock %}
+{% block meta_description %}Just finished a meeting, a call or a visit? Speak into your iPhone and Ramble turns what you say into written notes you can read on your phone or computer.{% endblock %}
+{% block og_title %}Ramble — Easier said than typed.{% endblock %}
+{% block og_description %}Just finished a meeting, a call or a visit? Speak into your iPhone and Ramble turns what you say into written notes you can read on your phone or computer.{% endblock %}
+{% block twitter_title %}Ramble — Easier said than typed.{% endblock %}
+{% block twitter_description %}Just finished a meeting, a call or a visit? Speak into your iPhone and Ramble turns what you say into written notes you can read on your phone or computer.{% endblock %}
 
 {% block extra_head %}
 <link rel="preload" as="font" href="{% static 'fonts/SuperSans-VF-Upright.woff2' %}" type="font/woff2" crossorigin>
@@ -28,20 +28,15 @@
 <div class="shell shell-wide">
   <section class="hero-landing" aria-label="Ramble">
     <div class="hero-landing-copy">
-      <h1 class="hero-title">The easiest way to get it down.</h1>
-      <p class="hero-lede">Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.</p>
+      <h1 class="hero-title">Easier said<br>than typed.</h1>
+      <p class="hero-lede">Just finished a meeting, a call or a visit? Speak into your iPhone and Ramble turns what you say into written notes you can read on your phone or computer.</p>
       <div class="hero-get">
-        <a class="btn btn-primary hero-get-signup" href="{% url 'signup' %}">Start your 7 day free trial today</a>
+        <a class="btn btn-primary hero-get-signup" href="{% url 'signup' %}">Start your 7-day free trial</a>
         <a class="hero-get-store" href="{{ app_store_url }}" target="_blank" rel="noopener noreferrer">
-          <img
-            class="hero-get-badge"
-            src="{% static 'img/download-on-the-app-store.svg' %}"
-            width="120"
-            height="40"
-            alt="Download on the App Store"
-          >
+          Download on the App Store <span aria-hidden="true">↗</span>
         </a>
       </div>
+      <p class="hero-price">Then £9.99 a month. Cancel anytime.</p>
     </div>
 
     <div class="hero-landing-visual">
@@ -63,17 +58,43 @@
 
   <section class="talk-through" aria-label="Ways to use Ramble">
     <p class="talk-through-line">
-      <span class="talk-through-prefix">Talk through…</span>
+      <span class="talk-through-prefix">Make a note of…</span>
       <span class="talk-through-slot" aria-live="polite">
-        <span class="talk-through-example is-active">A thought you don’t want to lose.</span>
-        <span class="talk-through-example">Something someone said that you want to keep.</span>
-        <span class="talk-through-example">A line you want to remember.</span>
-        <span class="talk-through-example">An idea for your next post.</span>
-        <span class="talk-through-example">A decision you’re weighing up.</span>
-        <span class="talk-through-example">Something someone said that stuck with you.</span>
-        <span class="talk-through-example">Quick thoughts after a meeting.</span>
+        <span class="talk-through-example is-active">What you agreed in the meeting.</span>
+        <span class="talk-through-example">The changes your client wants to the quote.</span>
+        <span class="talk-through-example">What you spotted on site.</span>
+        <span class="talk-through-example">Why the customer’s holding off.</span>
+        <span class="talk-through-example">The feedback from this morning’s viewing.</span>
+        <span class="talk-through-example">What stood out in the interview.</span>
+        <span class="talk-through-example">The figures behind your recommendation.</span>
+        <span class="talk-through-example">What the next shift needs to know.</span>
+        <span class="talk-through-example">The points you want to cover in your proposal.</span>
+        <span class="talk-through-example">What you promised to send by Friday.</span>
       </span>
     </p>
+  </section>
+
+  <section class="work-notes" aria-labelledby="work-notes-title">
+    <h2 id="work-notes-title">“I’ll write that up later.”</h2>
+    <p>By the time you’re back at your desk, you’ve got a note to work from.</p>
+    <div class="work-notes-grid">
+      <article class="work-note">
+        <h3>After a client call</h3>
+        <p>Just spoke to Helen. She’s happy with the price. What’s holding things up is the annual commitment. They’ve only got funding until September.</p>
+        <p>She’s taking it to the board on Tuesday, so I said I’d send two options by Monday lunchtime. One for six months and one for a year, with a break in September.</p>
+      </article>
+      <article class="work-note">
+        <h3>On a site visit</h3>
+        <p>The damp patch in the upstairs office is directly below the joint in the gutter. Apparently it only appears after heavy rain, and they’ve already had that wall replastered twice.</p>
+        <p>I’ve got photos of the inside. I need to get back into the yard with the caretaker on Thursday to have a look at the gutter before I finish the report.</p>
+      </article>
+      <article class="work-note">
+        <h3>After an interview</h3>
+        <p>When I asked how she’d cut delivery times, she said she’d spent a week on the packing line. Turns out the afternoon orders were missing the courier by ten minutes. She moved the collection back half an hour.</p>
+        <p>I’d bring her back. Next time I want to ask how she got the courier to agree to that across all four depots.</p>
+      </article>
+    </div>
+    <p>Say it on the way out. That’s one less thing to remember.</p>
   </section>
 
   <section class="step-flow" aria-label="How Ramble works">

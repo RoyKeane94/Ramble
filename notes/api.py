@@ -286,7 +286,16 @@ def transcription_mai_section(request):
         expected_count=expected_count,
         generation=generation,
     )
-    if note is not None and assembled.get("reliable") and assembled.get("text") and not note.is_edited:
+    # Live uploads have no final count. Persist the section without
+    # publishing a prefix as the recording's complete transcript.
+    if (
+        expected_count is not None
+        and expected_count == assembled.get("present_sections")
+        and note is not None
+        and assembled.get("reliable")
+        and assembled.get("text")
+        and not note.is_edited
+    ):
         note.mai_transcript = assembled.get("text") or note.mai_transcript
         note.save(update_fields=["mai_transcript", "updated_at"])
     return Response(_section_response(section, assembled, cached=False, payload=payload))

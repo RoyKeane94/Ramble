@@ -54,9 +54,9 @@ class TranscriptionConfigApiTests(TestCase):
         self.assertEqual(body["openrouter"]["transcribe_model"], "microsoft/mai-transcribe-2.5")
         self.assertEqual(body["openrouter"]["transcribe_label"], "MAI-Transcribe 2.5")
         self.assertTrue(body["hybrid"]["enabled"])
-        self.assertEqual(body["hybrid"]["microsoft_wait_threshold_ms"], 3000)
-        self.assertEqual(body["hybrid"]["chunk_seconds"], 15)
-        self.assertEqual(body["hybrid"]["min_chunk_seconds"], 13)
+        self.assertEqual(body["hybrid"]["microsoft_wait_threshold_ms"], 1500)
+        self.assertEqual(body["hybrid"]["chunk_seconds"], 10)
+        self.assertEqual(body["hybrid"]["min_chunk_seconds"], 5)
         self.assertEqual(body["hybrid"]["overlap_seconds"], 2)
         prompt = body["openai"]["system_prompt"]
         self.assertIn("Copy the speaker's words exactly.", prompt)

@@ -158,6 +158,7 @@ class HybridStopSelectionTests(TestCase):
         self.assertEqual(decision.scenario, "B")
         self.assertEqual(session.displayed, APPLE)
         self.assertTrue(session.provisional)
+        self.assertEqual(session.metrics.stop_to_first_transcript_ms, 1500)
         self.assertEqual(session.status, "provisional_transcript")
         upgraded = session.finish_microsoft(3500)
         self.assertTrue(upgraded["applied"])
@@ -503,6 +504,22 @@ class HybridPersistenceTests(TestCase):
         self.assertTrue(second.json()["cached"])
         self.assertEqual(transcribe.call_count, 1)
         self.assertEqual(TranscriptionSection.objects.filter(recording_id=recording_id).count(), 1)
+
+    @patch("notes.api.transcribe_openrouter", return_value={"text": "First section"})
+    def test_live_section_saved_without_publishing_partial_note(self, transcribe):
+        note = Note.objects.create(user=self.user, duration=32)
+        audio = BytesIO(b"fake-audio")
+        audio.name = "section.wav"
+        response = self.client.post(
+            "/api/transcription/mai/section/",
+            {"audio": audio, "recording_id": str(note.id), "section_index": "0", "end_ms": "15000"},
+            HTTP_AUTHORIZATION=f"Token {self.token.key}",
+        )
+        self.assertEqual(response.status_code, 200)
+        section = TranscriptionSection.objects.get(recording_id=note.id)
+        self.assertEqual(section.transcript_text, "First section")
+        note.refresh_from_db()
+        self.assertFalse(note.mai_transcript)
 
     def test_multiple_pending_notes_stay_distinct(self):
         first = Note.objects.create(user=self.user, duration=9, processing_status="transcription_pending")
