@@ -231,46 +231,11 @@ def sitemap_xml(request):
 
 def llms_txt(request):
     """LLM-oriented site map following https://llmstxt.org/"""
-    def _post_entries(section):
-        return [
-            {
-                "heading": post.display_heading,
-                "url": public_absolute_url(post.get_absolute_url(), request),
-                "description": post.seo_description,
-            }
-            for post in BlogPost.objects.filter(
-                is_published=True,
-                section=section,
-            ).exclude(published_at=None)
-        ]
-
-    blog_posts = _post_entries(BlogPost.BLOG_SECTION)
-    sections = []
-    for section in BlogSection.objects.order_by("name"):
-        posts = _post_entries(section.slug)
-        if not posts:
-            continue
-        sections.append(
-            {
-                "name": section.name,
-                "url": public_absolute_url(section.get_absolute_url(), request),
-                "description": section.llms_blurb,
-                "posts": posts,
-            }
-        )
-    return render(
+    response = render(
         request,
         "llms.txt",
         {
-            "blog_posts": blog_posts,
-            "sections": sections,
             "home": public_absolute_url("/", request),
-            "privacy": public_absolute_url("/privacy/", request),
-            "terms": public_absolute_url("/terms/", request),
-            "support": public_absolute_url("/support/", request),
-            "blog": public_absolute_url("/blog/", request),
-            "signup": public_absolute_url("/signup/", request),
-            "login": public_absolute_url("/login/", request),
             "app_store": getattr(
                 settings,
                 "APP_STORE_URL",
@@ -279,6 +244,25 @@ def llms_txt(request):
         },
         content_type="text/plain; charset=utf-8",
     )
+
+    # Keep new publications discoverable without duplicating curated links.
+    curated = response.content.decode()
+
+    def append_link(item, title, description):
+        url = public_absolute_url(item.get_absolute_url(), request)
+        if f"]({url})" not in curated:
+            response.write(f"- [{title}]({url}): {description}\n")
+
+    posts = BlogPost.objects.filter(is_published=True, published_at__isnull=False)
+    for post in posts.filter(section=BlogPost.BLOG_SECTION):
+        append_link(post, post.display_heading, post.seo_description)
+    for section in BlogSection.objects.order_by("name"):
+        section_posts = posts.filter(section=section.slug)
+        if section_posts:
+            append_link(section, section.name, section.llms_blurb)
+            for post in section_posts:
+                append_link(post, post.display_heading, post.seo_description)
+    return response
 
 
 def security_txt(request):

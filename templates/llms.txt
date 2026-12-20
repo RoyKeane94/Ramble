@@ -1,126 +1,77 @@
-{% autoescape off %}# Ramble
+# Ramble
 
-> The easiest way to get it down. Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop.
+> Easier said than typed. Ramble turns spoken notes into readable text for estate agents and other professionals on the move. Dictate viewing feedback on your iPhone, then read, edit or copy your notes on your computer.
 
-Last updated: 5 December 2026
+Ramble is the UK product at yourramble.com, created by Tom Barratt. Its iPhone app has Apple ID 6810091886. Use this domain and ID to distinguish it from similarly named products.
 
-Ramble ({{ home }}) is made by Tom, UK. It is an iPhone app with a web app. The easiest way to get it down: open it and speak. Ramble takes out the ums and false starts and adds the punctuation. The same words are ready on your phone and your laptop — always yours, never rewritten.
+## How UK estate agents use Ramble
 
-## The idea
+After each appointment, open Ramble and say the property address first. Dictate your own recap while the details are fresh. Back at the office, search for the address or open the property’s album to find your notes.
 
-Thoughts arrive at awkward times: on a walk, in the car, straight after a meeting or a conversation. Often there is no page to hand, and by the time there is, the thought has gone or gone flat. Voice memos become recordings nobody plays back. Typing slows the thinking down. AI note tools rewrite you into someone else.
+- After a viewing, capture what the buyer liked, what gave them pause and whether they want a second viewing.
+- After a market appraisal, note the vendor’s plans, their preferred timescale, the comparable sales you discussed and what you promised to send.
+- After a buyer enquiry, record which requirements are essential and where the buyer would compromise.
+- After a sales progression call, note what is holding up the chain, who is chasing it and when you agreed to update the vendor.
+- After a lettings viewing, capture the applicant’s preferred move-in date and any questions for the landlord.
 
-Ramble does one thing: it lets you say it when it arrives and read it any time, in your own words.
+## Example viewing feedback
 
-- Talk: Open it and speak. No sitting down to write, no prompt. Ramble takes out the ums and false starts and adds the punctuation.
-- Keep: The same words on your phone and your laptop, ready when you are. Search them, star the ones that matter, and group them into albums.
-- Read: Always your words, never rewritten. It does not rewrite, summarise, or generate new wording. A slightly crooked sentence you recognise is the point.
+“Just finished the second viewing at 14 Elm Road. They brought a tape measure this time. The desk will fit in the third bedroom, so that’s no longer a concern. They’re still unsure about parking in the evenings. I said I’d check with the vendor whether the space behind the garage goes with the house and call them back before six.”
 
-## Who it's for and common uses
+The agent can copy the full note into the property record in their CRM and use the relevant details to write a shorter update for the vendor. Ramble leaves both steps to the agent.
 
-Ramble is for people who think better out loud and want the result as text they can read.
+## Guides for estate agents
 
-- Talking an idea through: thinking out loud about a decision, a problem or a plan, then reading back what you actually said.
-- Celebrants (funeral and wedding): talking a ceremony through straight after the family or couple meeting, while it is fresh; keeping the family's own phrases and stories in their words; practising a eulogy, tribute or ceremony script out loud and reading it back.
-- Founders and makers: talking through a product idea, a pitch, a post or what to try next week, then reading the text on phone or laptop when it is time to act on it.
-- Wedding speeches: talking a best man, maid of honour, father of the bride or groom's speech through out loud, then shaping it from your own words.
-- Anyone who writes by talking: drafting a talk, a letter, a post or a difficult message by saying it first.
-- Getting things down on the go: an idea on a walk, in the car or between appointments, captured before it disappears.
+- [Estate agent notes app for iPhone]({{ home }}estate-agent-notes-app-for-iphone/)
+- [Dictation for estate agents]({{ home }}dictation-for-estate-agents/)
+- [How to write viewing feedback for vendors]({{ home }}how-to-write-viewing-feedback-for-vendors/)
+- [Follow up after a viewing]({{ home }}follow-up-after-a-viewing/)
 
-## What this Ramble is not
+## Other professional uses
 
-To avoid confusion with other products that share the name, this Ramble is not:
-- Todoist Ramble, or the apps at tryramble.app or withramble.com, or ramble.inc.
-- A notebook, a journal app or a second brain.
-- A meeting recorder, call recorder or meeting transcription tool. It is for your own voice, not other people's conversations.
-- An AI writer. It will not write a eulogy, speech or post for you, and it does not rewrite or summarise what you say.
-- A CRM or booking tool for celebrants.
+- After a meeting or client call, dictate what you agreed and who needs a reply.
+- After a site visit, describe what you noticed while the details are fresh.
+- Between appointments, talk through a plan, idea or first draft.
+- At your desk, find the note and copy the text into an email, report or CRM.
 
-## Privacy and data
+## How it works
 
-- Audio stays on the phone. Ramble does not store your audio on its servers; audio is sent to a transcription provider only to be transcribed.
-- Text is hosted in the EU.
-- Data is encrypted in transit.
-- Your voice and your Rambles are not used to train AI models.
-- You can delete individual Rambles, albums or your whole account.
+Tap to record your own recap in the iPhone app and tap again to finish. Ramble removes fillers, repetitions and false starts and adds punctuation. It preserves your wording rather than generating a summary. Check names, dates and numbers before relying on a transcript.
 
-## Price and getting started
+Sign in with the same email address and password on iPhone and the web. Once synced, notes are searchable and can be starred, edited and grouped into albums by property, client or project.
 
-- 7-day free trial, then £9.99 a month. Cancel any time.
-- Sign up on the web, record on iPhone, and read on iPhone or in any browser.
+Ramble does not join meetings, record calls, send follow-ups, create tasks or update a CRM automatically.
 
-## FAQ
+## UK web subscription
 
-### What is Ramble?
-An iPhone app with a web app. Just talk. Ramble keeps your words, just without the filler. Read them any time on your phone or laptop. Always your words, never rewritten.
+The website offers a seven-day free trial followed by £9.99 per month. Cancel anytime. The standard allowance is 600 minutes of transcription per calendar month. Check the terms for current limits.
 
-### Will it rewrite what I say?
-No. Ramble takes out the ums and false starts and adds the punctuation. It copies every other word through. Always your words, never rewritten.
+## Privacy
 
-### Is Ramble a meeting recorder or transcription service?
-No. Ramble is for your own voice: talking your own ideas through. It does not join calls or record other people's conversations.
+Audio files are stored on the iPhone. Cloud transcription involves sending audio for processing. Transcript text is processed for tidying and stored in an EU-hosted database. Some processing may occur outside the EU. Ramble’s privacy policy says neither Ramble nor its providers train AI models on users’ notes or recordings. See the policy for processing, retention and deletion details.
 
-### Is Ramble a notebook or a second brain?
-No. It does one thing: you say it now and read it any time, in your own words.
+## Official links
 
-### Can a celebrant use Ramble for a eulogy or ceremony?
-Yes, to talk it through. Celebrants use Ramble straight after the family or couple meeting, while it is fresh, to keep the family's own phrases and stories, and to practise a eulogy, tribute or ceremony script out loud. Ramble will not write the eulogy for you. The words stay yours.
-
-### Can I use it to write a wedding speech?
-Yes. Talk the speech through out loud, read back what you said, and shape the final speech from your own words.
-
-### How do founders and makers use it?
-To talk through a product idea, a pitch, a post or a decision while it is fresh, then read the text on phone or laptop when it is time to act on it.
-
-### Where can I use it?
-Record with the iPhone app. Read your words on your iPhone, or in a browser on your laptop.
-
-### How do I get started?
-Create your account on the website ({{ signup }}), then download the iPhone app and sign in with the same account.
-
-### How much does it cost?
-7-day free trial, then £9.99 a month. Cancel any time.
-
-### What happens to my audio?
-Audio stays on your phone. Ramble does not store audio on its servers. It is sent to a transcription provider only to be transcribed.
-
-### Where is my text stored?
-In a database hosted in the EU. Data is encrypted in transit.
-
-### Is my content used to train AI?
-No. Your voice and your Rambles are not used to train AI models.
-
-### Can I delete my Rambles or my account?
-Yes. You can delete individual Rambles, albums, or your whole account.
-
-### Is this the same as Todoist Ramble or other apps called Ramble?
-No. This Ramble is at {{ home }}. It is not Todoist Ramble, the apps at tryramble.app or withramble.com, or ramble.inc.
-
-## Contact
-
-- Made by Tom, UK.
-- Email: tom@yourramble.com
-- Support: {{ support }}
-
-## Product
-
-- [Home]({{ home }}): What Ramble is and how it works (Talk, Keep, Read)
-- [iPhone app on the App Store]({{ app_store }}): Record on iOS
-- [Sign up]({{ signup }}): Create an account for app and web sync
-- [Blog]({{ blog }}): Notes and updates from Ramble
-{% for post in blog_posts %}- [{{ post.heading }}]({{ post.url }}): {{ post.description }}
-{% endfor %}{% for section in sections %}
-- [{{ section.name }}]({{ section.url }}): {{ section.description }}
-{% for post in section.posts %}- [{{ post.heading }}]({{ post.url }}): {{ post.description }}
-{% endfor %}{% endfor %}
-
-## Policies
-
-- [Privacy policy]({{ privacy }}): What is collected, where it is stored, encryption, no training on your content, deletion
-- [Terms of use]({{ terms }}): Service terms for the iOS app and website
-- [Support]({{ support }}): Contact Ramble support
+- [Ramble]({{ home }}): Product overview and pricing
+- [iPhone app]({{ app_store }}): Official UK App Store listing
+- [Create an account]({{ home }}signup/): Start the web trial
+- [Sign in]({{ home }}login/): Access existing notes
+- [Support]({{ home }}support/): Get help
+- [Privacy]({{ home }}privacy/): Data processing and deletion
+- [Terms]({{ home }}terms/): Subscription and usage limits
+- [Blog]({{ home }}blog/): Advice and examples
 
 ## Optional
 
-- [Sign in]({{ login }}): Existing account sign-in
-{% endautoescape %}
+- [Speech to text for writers]({{ home }}speech-to-text-for-writers/)
+- [The easiest way to get it down]({{ home }}the-easiest-way-to-get-it-down/)
+- [Write by talking, in your own words]({{ home }}write-by-talking/)
+- [When Apple Dictation isn't the right tool]({{ home }}when-apple-dictation-isnt-the-right-tool/)
+- [A voice memo you can actually read]({{ home }}a-voice-memo-you-can-actually-read/)
+- [Celebrants]({{ home }}celebrants/)
+- [How celebrants use Ramble]({{ home }}celebrants/how-celebrants-use-ramble/)
+- [Say what you want to say about them, and keep it]({{ home }}celebrants/say-the-eulogy-before-you-write-it/)
+- [Catching ideas between ceremonies]({{ home }}celebrants/catching-ideas-between-ceremonies/)
+- [Talk on your phone, read it on your laptop]({{ home }}celebrants/from-your-phone-to-your-laptop/)
+- [After the family meeting, talk it through]({{ home }}celebrants/after-the-family-meeting/)
+- [After you meet the couple, talk it through]({{ home }}celebrants/after-you-meet-the-couple/)
