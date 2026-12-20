@@ -1652,10 +1652,8 @@ a.album-chip:focus-visible {
 }
 
 .hero-get-store {
-  color: var(--navy);
-  font-size: 15px;
-  font-weight: 540;
-  text-underline-offset: 3px;
+  display: inline-flex;
+  border-radius: 7px;
 }
 
 .hero-get-store:focus-visible {
