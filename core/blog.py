@@ -264,8 +264,8 @@ def homepage_structured_data(*, app_store_url: str = "") -> list[dict]:
     logo = public_absolute_url(static("img/og-image.png"))
     store = (app_store_url or getattr(settings, "APP_STORE_URL", "") or "").strip()
     description = (
-        "Just talk. Ramble keeps your words, just without the filler. "
-        "Read them any time on your phone or laptop."
+        "Speak into your iPhone. Ramble turns what you say into readable notes, "
+        "ready to use on your phone or computer."
     )
     organization = {
         "@context": "https://schema.org",

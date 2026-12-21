@@ -21,10 +21,10 @@
   {% if PUBLIC_BASE_URL %}
   <meta property="og:url" content="{% block og_url %}{{ PUBLIC_BASE_URL }}{{ request.path }}{% endblock %}">
   <meta property="og:image" content="{% block og_image %}{{ PUBLIC_BASE_URL }}{% static 'img/og-image.png' %}{% endblock %}">
-  <meta property="og:image:alt" content="{% block og_image_alt %}Ramble — The easiest way to get it down.{% endblock %}">
+  <meta property="og:image:alt" content="{% block og_image_alt %}Ramble — Easier said than typed.{% endblock %}">
   <meta name="twitter:url" content="{% block twitter_url %}{{ PUBLIC_BASE_URL }}{{ request.path }}{% endblock %}">
   <meta name="twitter:image" content="{% block twitter_image %}{{ PUBLIC_BASE_URL }}{% static 'img/og-image.png' %}{% endblock %}">
-  <meta name="twitter:image:alt" content="{% block twitter_image_alt %}Ramble — The easiest way to get it down.{% endblock %}">
+  <meta name="twitter:image:alt" content="{% block twitter_image_alt %}Ramble — Easier said than typed.{% endblock %}">
   {% endif %}
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
@@ -37,7 +37,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700&display=swap" rel="stylesheet">
   {% block extra_head %}{% endblock %}
-  <link rel="stylesheet" href="{% static 'css/ramble.css' %}?v=app82">
+  <link rel="stylesheet" href="{% static 'css/ramble.css' %}?v=app89">
 </head>
 <body class="{% if user.is_authenticated %}is-signed-in {% endif %}{% block body_class %}{% endblock %}"{% block body_attrs %}{% endblock %}>
   <div class="atmosphere" aria-hidden="true"></div>

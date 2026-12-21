@@ -4,11 +4,13 @@
 {% block html_lang %}en-GB{% endblock %}
 
 {% block title %}Ramble — Easier said than typed.{% endblock %}
-{% block meta_description %}Just finished a meeting, a call or a visit? Speak into your iPhone and Ramble turns what you say into written notes you can read on your phone or computer.{% endblock %}
+{% block meta_description %}Speak into your iPhone. Ramble turns what you say into readable notes, ready to use on your phone or computer.{% endblock %}
 {% block og_title %}Ramble — Easier said than typed.{% endblock %}
-{% block og_description %}Just finished a meeting, a call or a visit? Speak into your iPhone and Ramble turns what you say into written notes you can read on your phone or computer.{% endblock %}
+{% block og_description %}Speak into your iPhone. Ramble turns what you say into readable notes, ready to use on your phone or computer.{% endblock %}
 {% block twitter_title %}Ramble — Easier said than typed.{% endblock %}
-{% block twitter_description %}Just finished a meeting, a call or a visit? Speak into your iPhone and Ramble turns what you say into written notes you can read on your phone or computer.{% endblock %}
+{% block twitter_description %}Speak into your iPhone. Ramble turns what you say into readable notes, ready to use on your phone or computer.{% endblock %}
+{% block og_image_alt %}Ramble — Easier said than typed.{% endblock %}
+{% block twitter_image_alt %}Ramble — Easier said than typed.{% endblock %}
 
 {% block extra_head %}
 <link rel="preload" as="font" href="{% static 'fonts/SuperSans-VF-Upright.woff2' %}" type="font/woff2" crossorigin>
@@ -29,7 +31,7 @@
   <section class="hero-landing" aria-label="Ramble">
     <div class="hero-landing-copy">
       <h1 class="hero-title">Easier said<br>than typed.</h1>
-      <p class="hero-lede">Just finished a meeting, a call or a visit? Speak into your iPhone and Ramble turns what you say into written notes you can read on your phone or computer.</p>
+      <p class="hero-lede">Speak into your iPhone. Ramble turns what you say into readable notes, ready to use on your phone or computer.</p>
       <div class="hero-get">
         <a class="btn btn-primary hero-get-signup" href="{% url 'signup' %}">Start your 7-day free trial</a>
         <a class="hero-get-store" href="{{ app_store_url }}" target="_blank" rel="noopener noreferrer">
@@ -61,48 +63,96 @@
       <span class="talk-through-prefix">Make a note of…</span>
       <span class="talk-through-slot" aria-live="polite">
         <span class="talk-through-example is-active">What you agreed in the meeting.</span>
-        <span class="talk-through-example">The changes your client wants to the quote.</span>
-        <span class="talk-through-example">What you spotted on site.</span>
         <span class="talk-through-example">Why the customer’s holding off.</span>
-        <span class="talk-through-example">The feedback from this morning’s viewing.</span>
-        <span class="talk-through-example">What stood out in the interview.</span>
-        <span class="talk-through-example">The figures behind your recommendation.</span>
-        <span class="talk-through-example">The points you want to cover in your proposal.</span>
+        <span class="talk-through-example">What you spotted on site.</span>
         <span class="talk-through-example">What you promised to send by Friday.</span>
+        <span class="talk-through-example">The feedback from this morning’s viewing.</span>
+        <span class="talk-through-example">The changes your client wants to the quote.</span>
       </span>
     </p>
   </section>
 
-  <section class="work-notes" aria-labelledby="work-notes-title">
-    <h2 id="work-notes-title">“I’ll write that up later.”</h2>
-    <p>By the time you’re back at your desk, you’ve got a note to work from.</p>
-    <div class="work-notes-grid">
-      <article class="work-note">
-        <h3>After a client call</h3>
-        <p>Just spoke to Helen. She’s happy with the price. What’s holding things up is the annual commitment. They’ve only got funding until September.</p>
-        <p>She’s taking it to the board on Tuesday, so I said I’d send two options by Monday lunchtime. One for six months and one for a year, with a break in September.</p>
-      </article>
-      <article class="work-note">
-        <h3>On a site visit</h3>
-        <p>The damp patch in the upstairs office is directly below the joint in the gutter. Apparently it only appears after heavy rain, and they’ve already had that wall replastered twice.</p>
-        <p>I’ve got photos of the inside. I need to get back into the yard with the caretaker on Thursday to have a look at the gutter before I finish the report.</p>
-      </article>
-      <article class="work-note">
-        <h3>After an interview</h3>
-        <p>I liked Sophie. She brought in £850,000 last year against a target of £700,000. What stood out was how she won the biggest account. She got them to trial it in one branch and took the results to the regional director. They’re now in all twelve.</p>
-        <p>I’d bring her back for a second interview. I want to get a better feel for how much of her new business she found herself and how much came through marketing.</p>
-      </article>
-    </div>
-    <p>Say it on the way out. That’s one less thing to remember.</p>
+  <section class="notes-pair" aria-label="Notes on your phone and computer">
+    <section class="desk-notes" aria-labelledby="desk-notes-title">
+      <h2 id="desk-notes-title">Say it on your iPhone.<br><span class="desk-notes-payoff">Find it on your laptop.</span></h2>
+      <p>By the time you’re back at your desk, your notes are ready to copy into an email, report or CRM.</p>
+    </section>
+
+    <section class="work-notes" aria-labelledby="work-notes-title" data-work-notes>
+      <h2 id="work-notes-title">“I’ll write that up later.”</h2>
+      <div class="work-notes-switch" role="tablist" aria-label="Example notes">
+        <button
+          class="work-notes-tab is-active"
+          type="button"
+          role="tab"
+          id="work-notes-tab-meeting"
+          aria-controls="work-notes-panel-meeting"
+          aria-selected="true"
+          tabindex="0"
+        >After a meeting</button>
+        <button
+          class="work-notes-tab"
+          type="button"
+          role="tab"
+          id="work-notes-tab-viewing"
+          aria-controls="work-notes-panel-viewing"
+          aria-selected="false"
+          tabindex="-1"
+        >After a viewing</button>
+        <button
+          class="work-notes-tab"
+          type="button"
+          role="tab"
+          id="work-notes-tab-site"
+          aria-controls="work-notes-panel-site"
+          aria-selected="false"
+          tabindex="-1"
+        >After a site visit</button>
+      </div>
+      <div class="work-notes-panels">
+        <article
+          class="work-note-panel is-active"
+          role="tabpanel"
+          id="work-notes-panel-meeting"
+          aria-labelledby="work-notes-tab-meeting"
+        >
+          <h3>Meeting with James</h3>
+          <p>Just come out of the meeting with James. He’s pretty happy with the proposal overall. The only thing he’s still struggling with is the annual commitment, particularly given they’re opening the second office in September and don’t quite know what that’s going to cost them yet.</p>
+          <p>We talked about potentially starting with the existing team of twelve and bringing the others on once they’re up and running. He seemed quite keen on that.</p>
+          <p>I said I’d get something over to him by Thursday with both options priced up. He’s seeing the other two directors on Friday morning, so ideally he wants to take it into that meeting. Worth giving him a call on Monday if I haven’t heard anything.</p>
+        </article>
+        <article
+          class="work-note-panel"
+          role="tabpanel"
+          id="work-notes-panel-viewing"
+          aria-labelledby="work-notes-tab-viewing"
+        >
+          <h3>14 Park Road</h3>
+          <p>Just shown the Coopers round 14 Park Road. They stayed a good half an hour. I thought the road might put them off, but once we were in the garden you could hardly hear it. They went back out there twice.</p>
+          <p>The sticking point is where Alex is going to work. He’s at home four days a week and they want to keep the spare room for her mum. There’s a recess on the landing by the window that might just take his desk. He reckons it’s about a metre and a half wide.</p>
+          <p>I’m back there at three with another couple, so I said I’d take a tape measure and send a photo. If it fits, they’d like to come back on Saturday with the children.</p>
+        </article>
+        <article
+          class="work-note-panel"
+          role="tabpanel"
+          id="work-notes-panel-site"
+          aria-labelledby="work-notes-tab-site"
+        >
+          <h3>The upstairs office</h3>
+          <p>Just left the upstairs office. The damp patch is directly below the joint in the gutter. It only shows after heavy rain, and they’ve already had that wall replastered twice.</p>
+          <p>I’ve got photos of the inside. The caretaker says the leak started in November, and the stain is wider than it was when they last had someone out. I need to get back into the yard on Thursday to look at the gutter before I finish the report.</p>
+          <p>They asked whether the plaster can wait until the gutter is sorted. I said yes, otherwise it will only happen again.</p>
+        </article>
+      </div>
+    </section>
   </section>
 
   <section class="step-flow" aria-label="How Ramble works">
     <article class="step-block">
       <div class="step-block-grid">
         <div class="step-block-copy reveal">
-          <h2 class="step-lead">Say it when it arrives.</h2>
-          <h3 class="step-name">Talk</h3>
-          <p class="step-desc">Open it and speak. No prompt. Ramble takes out the ums and false starts and adds the punctuation.</p>
+          <h2 class="step-lead">Speak naturally.</h2>
+          <p class="step-desc">Open Ramble and start talking. Pause, correct yourself or start again. Ramble takes care of the ums, false starts and punctuation.</p>
         </div>
         <div class="step-block-visual reveal reveal-visual">
           <div class="step-visual-frame step-visual-frame--talk" aria-hidden="true">
@@ -117,9 +167,8 @@
     <article class="step-block step-block--flip">
       <div class="step-block-grid">
         <div class="step-block-copy reveal">
-          <h2 class="step-lead">It lands where you'll find it.</h2>
-          <h3 class="step-name">Keep</h3>
-          <p class="step-desc">The same words on your phone and your laptop, ready to read any time.</p>
+          <h2 class="step-lead">Keep everything together.</h2>
+          <p class="step-desc">All your notes in one place, available on your iPhone and computer. Organise them into albums or find them in your recent notes.</p>
         </div>
         <div class="step-block-visual reveal reveal-visual">
           <div class="step-visual-frame step-visual-frame--keep" aria-hidden="true">
@@ -144,15 +193,15 @@
                     <li>
                       <div class="frame frame-static">
                         <div class="frame-copy">
-                          <p class="frame-preview">Straight after the meeting with James. He wants the proposal by Thursday, and he's still unsure about the start date. Send him the two options we talked through.</p>
+                          <p class="frame-preview">Just come out of the meeting with James. He’s pretty happy with the proposal overall. The only thing he’s still struggling with…</p>
                         </div>
                         <div class="frame-side">
                           <p class="frame-meta">
-                            <span class="frame-meta-text">3:08 pm · 0:14</span>
+                            <span class="frame-meta-text">3:08 pm · 0:51</span>
                           </p>
                           <div class="album-rail album-rail--stack">
                             <p class="album-chips album-chips--stack" aria-hidden="true">
-                              <span class="album-chip">Product launch</span>
+                              <span class="album-chip">Client meetings</span>
                             </p>
                           </div>
                         </div>
@@ -209,9 +258,8 @@
     <article class="step-block">
       <div class="step-block-grid">
         <div class="step-block-copy reveal">
-          <h2 class="step-lead">Read it like you wrote it.</h2>
-          <h3 class="step-name">Read</h3>
-          <p class="step-desc">Always your words, never rewritten.</p>
+          <h2 class="step-lead">Still your words.</h2>
+          <p class="step-desc">Ramble keeps the details, context and expressions that make your notes yours. Read them back, make changes or copy them wherever you need them.</p>
         </div>
         <div class="step-block-visual reveal reveal-visual">
           <div class="step-visual-frame step-visual-frame--read" aria-hidden="true">
@@ -237,8 +285,9 @@
               </header>
               <article class="take-body">
                 <div class="take-text take-text-prose">
-                  <p>Had a coffee with Pete over at Black Bull and he is keen to get his sales team lined up on Ramble in the first instance so that they can easily record their thoughts after meetings. We did a trial with Pete and he's found it super helpful, so is keen to roll out.</p>
-                  <p>Then once they're bedded in, he is keen to get the directors and operations team using it too and open to seeing how they can use the MCP</p>
+                  <p>Just come out of the meeting with James. He’s pretty happy with the proposal overall. The only thing he’s still struggling with is the annual commitment, particularly given they’re opening the second office in September and don’t quite know what that’s going to cost them yet.</p>
+                  <p>We talked about potentially starting with the existing team of twelve and bringing the others on once they’re up and running. He seemed quite keen on that.</p>
+                  <p>I said I’d get something over to him by Thursday with both options priced up. He’s seeing the other two directors on Friday morning, so ideally he wants to take it into that meeting. Worth giving him a call on Monday if I haven’t heard anything.</p>
                 </div>
               </article>
             </div>
@@ -249,15 +298,15 @@
   </section>
 
   <section class="landing-security" aria-labelledby="landing-security-title">
-    <h2 id="landing-security-title" class="landing-security-title reveal">Security</h2>
+    <h2 id="landing-security-title" class="landing-security-title reveal">Your notes are yours.</h2>
     <ul class="landing-security-grid">
       <li class="landing-security-item reveal">
-        <h3 class="landing-security-name">Encrypted Data</h3>
-        <p class="landing-security-desc">Your data is protected at every stage.</p>
+        <h3 class="landing-security-name">Protected in transit</h3>
+        <p class="landing-security-desc">Your recordings and notes are sent over HTTPS between your devices, Ramble and our providers.</p>
       </li>
       <li class="landing-security-item reveal">
         <h3 class="landing-security-name">Never used to train AI</h3>
-        <p class="landing-security-desc">Your voice and your rambles stay yours.</p>
+        <p class="landing-security-desc">Your recordings and notes are never used to train AI models.</p>
       </li>
     </ul>
   </section>
@@ -272,6 +321,12 @@
         </div>
       </details>
       <details class="landing-faq-item">
+        <summary class="landing-faq-q">Do I need to record the whole meeting?</summary>
+        <div class="landing-faq-a">
+          <p>No. Ramble is designed for you to capture your own notes afterwards. Simply talk through what happened while it’s still fresh.</p>
+        </div>
+      </details>
+      <details class="landing-faq-item">
         <summary class="landing-faq-q">Will it rewrite what I say?</summary>
         <div class="landing-faq-a">
           <p>No. Ramble takes out the ums and false starts and adds the punctuation. Always your words, never rewritten.</p>
@@ -281,6 +336,18 @@
         <summary class="landing-faq-q">Where can I use it?</summary>
         <div class="landing-faq-a">
           <p>Record with the iPhone app and read your words on your iPhone or through the web on your laptop.</p>
+        </div>
+      </details>
+      <details class="landing-faq-item">
+        <summary class="landing-faq-q">Can I access my notes on my computer?</summary>
+        <div class="landing-faq-a">
+          <p>Yes. Sign in at yourramble.com using the same account as your iPhone. Your notes are there to read, edit and copy.</p>
+        </div>
+      </details>
+      <details class="landing-faq-item">
+        <summary class="landing-faq-q">Can I use Ramble with my existing CRM?</summary>
+        <div class="landing-faq-a">
+          <p>Yes. Open Ramble on your computer and copy your written notes straight into your CRM.</p>
         </div>
       </details>
       <details class="landing-faq-item">
@@ -297,6 +364,12 @@
       </details>
     </div>
   </section>
+
+  <section class="landing-close" aria-labelledby="landing-close-title">
+    <h2 id="landing-close-title">One less thing to write up.</h2>
+    <a class="btn btn-primary landing-close-cta" href="{% url 'signup' %}">Start your 7-day free trial</a>
+    <p class="landing-close-price">Then £9.99 a month. Cancel anytime.</p>
+  </section>
 </div>
 {% endblock %}
 
@@ -308,4 +381,5 @@
 {% load static %}
 <script src="{% static 'js/home-navbar-scroll.js' %}?v=1"></script>
 <script src="{% static 'js/home-scroll-animations.js' %}?v=5"></script>
+<script src="{% static 'js/home-work-notes.js' %}?v=3"></script>
 {% endblock %}

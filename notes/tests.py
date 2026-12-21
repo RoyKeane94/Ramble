@@ -128,7 +128,7 @@ class HomePageTests(SimpleTestCase):
     def test_landing_offers_signup_and_app_store(self):
         response = self.client.get(reverse("notes:home"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Start your 7 day free trial today")
+        self.assertContains(response, "Start your 7-day free trial")
         self.assertNotContains(response, "Download the app")
         self.assertContains(response, "download-on-the-app-store.svg")
         self.assertContains(response, settings.APP_STORE_URL)
@@ -140,7 +140,7 @@ class HomePageTests(SimpleTestCase):
         self.assertContains(response, 'lang="en-GB"', html=False)
         self.assertContains(
             response,
-            "Ramble — The easiest way to get it down.",
+            "Ramble — Easier said than typed.",
         )
         self.assertContains(response, 'property="og:title"', html=False)
         self.assertContains(response, 'name="twitter:card"', html=False)
