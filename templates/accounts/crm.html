@@ -52,6 +52,15 @@
             </select>
           </label>
           <label class="crm-filter">
+            <span class="visually-hidden">Opened</span>
+            <select class="crm-filter-select" name="opened" aria-label="Filter by opened email links">
+              <option value="">Any opened</option>
+              {% for value, label in crm_opened_choices %}
+              <option value="{{ value }}"{% if crm_opened_filter == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="crm-filter">
             <span class="visually-hidden">Sort</span>
             <select class="crm-filter-select" name="sort" aria-label="Sort contacts">
               {% for value, label in crm_sort_choices %}
@@ -121,6 +130,7 @@
             {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
             {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
             {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
+            {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
             {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
             <button type="submit" class="btn btn-primary crm-mobile-call-btn">Log call</button>
           </form>
@@ -199,6 +209,7 @@
                   {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
                   {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
                   {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
+                  {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
                   {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
                   <button
                     type="submit"
@@ -277,6 +288,7 @@
                       {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
                       {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
                       {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
+                      {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
                       {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
                       <label class="crm-email-field">
                         <span class="crm-label">Subject</span>
@@ -323,9 +335,12 @@
                   </div>
                 </div>
               </td>
-              <td>
+              <td class="crm-open-cell">
                 {% if contact.outreach_email_opened %}
                 <span class="crm-open-badge is-opened" title="{{ contact.outreach_email_opened_at|date:'d-m-y H:i' }}">Yes</span>
+                {% if contact.tracking_url %}
+                <a class="crm-open-link" href="{{ contact.tracking_url }}" target="_blank" rel="noopener noreferrer">{{ contact.tracking_url }}</a>
+                {% endif %}
                 {% elif contact.outreach_email_status or contact.outreach_email_body or contact.outreach_email_subject %}
                 <span class="crm-open-badge">No</span>
                 {% else %}
@@ -352,6 +367,7 @@
                   {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
                   {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
                   {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
+                  {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
                   {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
                   <button type="submit" class="crm-action crm-action-danger">Delete</button>
                 </form>
@@ -462,6 +478,7 @@
     {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
     {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
     {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
+    {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
     {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
     <div class="crm-modal-head">
       <h2 id="crm-form-heading" class="crm-modal-title">

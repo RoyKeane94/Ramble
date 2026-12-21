@@ -6381,6 +6381,28 @@ textarea.crm-input {
   color: #1f6b3a;
 }
 
+.crm-open-cell {
+  min-width: 140px;
+}
+
+.crm-open-link {
+  display: block;
+  margin-top: 4px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.crm-open-link:hover {
+  color: var(--navy-deep, var(--ink));
+  text-decoration: underline;
+}
+
 .crm-email-tracking,
 .crm-email-open-line {
   margin: 0;

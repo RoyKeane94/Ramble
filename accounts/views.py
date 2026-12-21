@@ -422,6 +422,11 @@ CRM_CALL_CHOICES = (
     ("not_called", "Not called"),
 )
 
+CRM_OPENED_CHOICES = (
+    ("opened", "Opened"),
+    ("not_opened", "Not opened"),
+)
+
 CRM_SORT_CHOICES = (
     ("name", "Name A–Z"),
     ("last_contacted_desc", "Last contacted · newest"),
@@ -457,6 +462,10 @@ def _crm_call_filter(request):
     return _crm_choice_filter(request, "call", CRM_CALL_CHOICES)
 
 
+def _crm_opened_filter(request):
+    return _crm_choice_filter(request, "opened", CRM_OPENED_CHOICES)
+
+
 def _crm_sort(request):
     value = (request.GET.get("sort") or request.POST.get("sort") or "").strip()
     allowed = {choice for choice, _label in CRM_SORT_CHOICES}
@@ -471,6 +480,7 @@ def _crm_filters(request):
         "stage": _crm_stage_filter(request),
         "last_contacted": _crm_last_contacted_filter(request),
         "call": _crm_call_filter(request),
+        "opened": _crm_opened_filter(request),
         "sort": _crm_sort(request),
     }
 
@@ -480,6 +490,7 @@ def _crm_filter_params(
     stage="",
     last_contacted="",
     call="",
+    opened="",
     sort=CRM_SORT_DEFAULT,
 ):
     params = {}
@@ -491,6 +502,8 @@ def _crm_filter_params(
         params["last_contacted"] = last_contacted
     if call:
         params["call"] = call
+    if opened:
+        params["opened"] = opened
     if sort and sort != CRM_SORT_DEFAULT:
         params["sort"] = sort
     return params
@@ -502,6 +515,7 @@ def _crm_list_url(
     stage="",
     last_contacted="",
     call="",
+    opened="",
     sort=CRM_SORT_DEFAULT,
 ):
     url = reverse("crm")
@@ -510,6 +524,7 @@ def _crm_list_url(
         stage=stage,
         last_contacted=last_contacted,
         call=call,
+        opened=opened,
         sort=sort,
     )
     try:
@@ -528,6 +543,7 @@ def _crm_queryset(
     stage="",
     last_contacted="",
     call="",
+    opened="",
     sort=CRM_SORT_DEFAULT,
 ):
     contacts = CrmContact.objects.all()
@@ -552,6 +568,10 @@ def _crm_queryset(
         contacts = contacts.exclude(
             last_contacted_channel=CrmContact.ContactChannel.CALL
         )
+    if opened == "opened":
+        contacts = contacts.filter(outreach_email_opened_at__isnull=False)
+    elif opened == "not_opened":
+        contacts = contacts.filter(outreach_email_opened_at__isnull=True)
 
     name_order = ("-starred", "business_name", "first_name", "id")
     if sort == "last_contacted_desc":
@@ -623,6 +643,8 @@ def _crm_list_context(request, *, form, editing=None, crm_modal_open=False):
         "crm_last_contacted_choices": CRM_LAST_CONTACTED_CHOICES,
         "crm_call_filter": filters["call"],
         "crm_call_choices": CRM_CALL_CHOICES,
+        "crm_opened_filter": filters["opened"],
+        "crm_opened_choices": CRM_OPENED_CHOICES,
         "crm_sort": filters["sort"],
         "crm_sort_choices": CRM_SORT_CHOICES,
         "crm_filter_query": filter_query,

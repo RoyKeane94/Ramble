@@ -1065,6 +1065,47 @@ class CrmDashboardTests(TestCase):
         self.assertContains(not_called, "Email Only Co")
         self.assertNotContains(not_called, "Analytical Engines")
 
+    @override_settings(
+        PUBLIC_BASE_URL="https://yourramble.com",
+        TRACKING_BASE_URL="https://yourramble.com",
+    )
+    def test_crm_filters_by_opened_tracking_links(self):
+        self.client.force_login(self.superuser)
+        self.contact.outreach_email_status = "approved"
+        self.contact.outreach_email_body = "Hi Ada"
+        self.contact.outreach_email_opened_at = timezone.now()
+        self.contact.save(
+            update_fields=[
+                "outreach_email_status",
+                "outreach_email_body",
+                "outreach_email_opened_at",
+            ]
+        )
+        CrmContact.objects.create(
+            first_name="Sam",
+            business_name="Unopened Link Co",
+            tracking_slug="unopened-link-co",
+            outreach_email_status="approved",
+            outreach_email_body="Hi Sam",
+        )
+        opened = self.client.get(reverse("crm"), {"opened": "opened"})
+        self.assertEqual(opened.status_code, 200)
+        self.assertEqual(opened.context["crm_opened_filter"], "opened")
+        self.assertContains(opened, "Analytical Engines")
+        self.assertNotContains(opened, "Unopened Link Co")
+        self.assertContains(opened, 'name="opened"')
+        self.assertContains(opened, "Any opened")
+        self.assertContains(
+            opened, "https://yourramble.com/signup/?ref=analytical-engines"
+        )
+        self.assertContains(opened, 'value="opened" selected')
+
+        not_opened = self.client.get(reverse("crm"), {"opened": "not_opened"})
+        self.assertEqual(not_opened.status_code, 200)
+        self.assertEqual(not_opened.context["crm_opened_filter"], "not_opened")
+        self.assertContains(not_opened, "Unopened Link Co")
+        self.assertNotContains(not_opened, "Analytical Engines")
+
     def test_crm_filters_by_stage_and_last_contacted(self):
         self.client.force_login(self.superuser)
         self.contact.stage = "emailed"
