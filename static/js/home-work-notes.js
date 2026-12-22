@@ -24,10 +24,13 @@
     panels.forEach(function (panel, i) {
       var selected = i === index;
       panel.classList.toggle("is-active", selected);
+      panel.setAttribute("aria-hidden", selected ? "false" : "true");
       if (selected) {
+        panel.removeAttribute("inert");
         panel.removeAttribute("hidden");
       } else {
-        panel.setAttribute("hidden", "");
+        panel.setAttribute("inert", "");
+        panel.removeAttribute("hidden");
       }
     });
 

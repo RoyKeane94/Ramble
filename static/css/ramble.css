@@ -1844,6 +1844,10 @@ a.album-chip:focus-visible {
   text-align: left;
 }
 
+.work-notes.is-ready .work-notes-panels {
+  display: grid;
+}
+
 .work-note-panel {
   padding: clamp(22px, 2.4vw, 30px) clamp(20px, 2.4vw, 28px);
   border-radius: 18px;
@@ -1874,12 +1878,19 @@ a.album-chip:focus-visible {
   display: none;
 }
 
-.work-notes.is-ready .work-note-panel {
-  display: none;
+.work-notes.is-ready .work-note-panel,
+.work-notes.is-ready .work-note-panel[hidden] {
+  display: block;
+  grid-area: 1 / 1;
+}
+
+.work-notes.is-ready .work-note-panel:not(.is-active) {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .work-notes.is-ready .work-note-panel.is-active {
-  display: block;
+  visibility: visible;
   animation: work-note-in 0.22s ease;
 }
 
