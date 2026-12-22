@@ -3,10 +3,17 @@ from urllib.parse import urlparse
 
 from django import forms
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordChangeForm,
+    PasswordResetForm,
+    SetPasswordForm,
+)
 from django.contrib.auth.password_validation import validate_password
+from django.urls import reverse
 from django.utils.text import slugify
 
+from .emails import send_password_reset_email
 from .models import CrmContact
 
 User = get_user_model()
@@ -102,6 +109,59 @@ class SignupForm(forms.Form):
         if password1 and password2 and password1 != password2:
             self.add_error("password2", "Passwords do not match.")
         return cleaned
+
+
+class RamblePasswordResetForm(PasswordResetForm):
+    email = forms.EmailField(
+        label="Email",
+        max_length=254,
+        widget=forms.EmailInput(
+            attrs={
+                **FIELD_ATTRS,
+                "placeholder": "Email",
+                "autofocus": True,
+                "autocomplete": "email",
+            }
+        ),
+    )
+
+    def send_mail(
+        self,
+        subject_template_name,
+        email_template_name,
+        context,
+        from_email,
+        to_email,
+        html_email_template_name=None,
+    ):
+        reset_path = reverse(
+            "password_reset_confirm",
+            kwargs={"uidb64": context["uid"], "token": context["token"]},
+        )
+        reset_url = f"{context['protocol']}://{context['domain']}{reset_path}"
+        send_password_reset_email(email=to_email, reset_url=reset_url)
+
+
+class StyledSetPasswordForm(SetPasswordForm):
+    new_password1 = forms.CharField(
+        widget=forms.PasswordInput(
+            attrs={
+                **FIELD_ATTRS,
+                "placeholder": "New password",
+                "autocomplete": "new-password",
+                "autofocus": True,
+            }
+        ),
+    )
+    new_password2 = forms.CharField(
+        widget=forms.PasswordInput(
+            attrs={
+                **FIELD_ATTRS,
+                "placeholder": "Confirm new password",
+                "autocomplete": "new-password",
+            }
+        ),
+    )
 
 
 class StyledPasswordChangeForm(PasswordChangeForm):

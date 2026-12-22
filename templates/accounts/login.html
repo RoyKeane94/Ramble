@@ -70,6 +70,10 @@
           {% endfor %}
         {% endfor %}
 
+        <p class="auth-forgot">
+          <a href="{% url 'password_reset' %}">Forgot password?</a>
+        </p>
+
         <button type="submit" class="btn btn-primary auth-submit">Log in</button>
       </form>
 

@@ -183,6 +183,7 @@ _RESERVED_ADMIN_URLS = {
     "register",
     "signup",
     "logout",
+    "forgot-password",
     "settings",
     "kpi",
     "blog",

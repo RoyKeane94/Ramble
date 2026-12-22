@@ -133,6 +133,7 @@ def robots_txt(request):
         "Disallow: /kpi/",
         "Disallow: /blog/new/",
         "Disallow: /logout/",
+        "Disallow: /forgot-password/",
         "Disallow: /signup/success/",
         "Disallow: /signup/cancel/",
     ]

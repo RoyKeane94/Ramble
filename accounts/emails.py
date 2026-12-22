@@ -1,5 +1,4 @@
 import logging
-import re
 from datetime import timedelta, timezone as dt_timezone
 
 import resend
@@ -11,17 +10,8 @@ log = logging.getLogger("ramble.email")
 
 WELCOME_SUBJECT = "You're in. Here's how to start"
 CHECK_IN_SUBJECT = "Quick check-in"
+PASSWORD_RESET_SUBJECT = "Reset your Ramble password"
 CHECK_IN_DELAY = timedelta(days=3)
-
-
-def greeting_name(email: str) -> str:
-    local = (email or "").split("@", 1)[0]
-    token = local.split("+", 1)[0]
-    token = re.sub(r"[._\-]+", " ", token).strip()
-    parts = [part for part in token.split() if part.isalpha()]
-    if not parts:
-        return "there"
-    return " ".join(part.capitalize() for part in parts)
 
 
 def _email_context(*, email: str) -> dict:
@@ -32,7 +22,6 @@ def _email_context(*, email: str) -> dict:
         "https://apps.apple.com/gb/app/ramble-talk-to-text-notes/id6810091886",
     )
     return {
-        "first_name": greeting_name(email),
         "email": email,
         "app_store_url": app_store_url,
         "site_url": base,
@@ -48,6 +37,7 @@ def _send_resend(
     html_template: str,
     text_template: str,
     scheduled_at: str | None = None,
+    extra_context: dict | None = None,
 ) -> bool:
     api_key = getattr(settings, "RESEND_API_KEY", "").strip()
     if not api_key:
@@ -55,6 +45,8 @@ def _send_resend(
         return False
 
     context = _email_context(email=email)
+    if extra_context:
+        context.update(extra_context)
     payload = {
         "from": getattr(
             settings,
@@ -91,6 +83,17 @@ def send_welcome_email(*, email: str) -> bool:
         subject=WELCOME_SUBJECT,
         html_template="emails/welcome.html",
         text_template="emails/welcome.txt",
+    )
+
+
+def send_password_reset_email(*, email: str, reset_url: str) -> bool:
+    """Send a password-reset link via Resend. Returns True on success."""
+    return _send_resend(
+        email=email,
+        subject=PASSWORD_RESET_SUBJECT,
+        html_template="emails/password_reset.html",
+        text_template="emails/password_reset.txt",
+        extra_context={"reset_url": reset_url},
     )
 
 

@@ -3,6 +3,10 @@ from django.urls import path
 from .views import (
     RambleLoginView,
     RambleLogoutView,
+    RamblePasswordResetCompleteView,
+    RamblePasswordResetConfirmView,
+    RamblePasswordResetDoneView,
+    RamblePasswordResetView,
     billing_portal,
     change_password,
     crm_delete,
@@ -25,6 +29,22 @@ from .views import (
 urlpatterns = [
     path("login/", RambleLoginView.as_view(), name="login"),
     path("logout/", RambleLogoutView.as_view(), name="logout"),
+    path("forgot-password/", RamblePasswordResetView.as_view(), name="password_reset"),
+    path(
+        "forgot-password/done/",
+        RamblePasswordResetDoneView.as_view(),
+        name="password_reset_done",
+    ),
+    path(
+        "forgot-password/confirm/<uidb64>/<token>/",
+        RamblePasswordResetConfirmView.as_view(),
+        name="password_reset_confirm",
+    ),
+    path(
+        "forgot-password/complete/",
+        RamblePasswordResetCompleteView.as_view(),
+        name="password_reset_complete",
+    ),
     path("signup/", signup, name="signup"),
     path("signup/success/", signup_success, name="signup_success"),
     path("signup/cancel/", signup_cancel, name="signup_cancel"),

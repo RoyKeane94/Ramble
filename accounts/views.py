@@ -7,7 +7,15 @@ import segno
 from django.conf import settings as django_settings
 from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import (
+    LoginView,
+    LogoutView,
+    PasswordResetCompleteView,
+    PasswordResetConfirmView,
+    PasswordResetDoneView,
+    PasswordResetView,
+)
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Case, F, IntegerField, When
@@ -17,6 +25,7 @@ from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from rest_framework.authtoken.models import Token
 
 from core.traffic import normalize_period, traffic_report
 from notes.models import Note
@@ -26,8 +35,10 @@ from .forms import (
     CrmContactForm,
     CrmOutreachEmailForm,
     EmailAuthenticationForm,
+    RamblePasswordResetForm,
     SignupForm,
     StyledPasswordChangeForm,
+    StyledSetPasswordForm,
     TakeReadyWebhookForm,
 )
 from .formats import format_day_ordinal
@@ -52,6 +63,11 @@ from .stripe_billing import (
 )
 
 log = logging.getLogger("ramble.stripe")
+auth_log = logging.getLogger("ramble.auth")
+
+PASSWORD_RESET_WINDOW_SECONDS = 60 * 60
+PASSWORD_RESET_EMAIL_LIMIT = 3
+PASSWORD_RESET_IP_LIMIT = 10
 
 
 class RambleLoginView(LoginView):
@@ -71,6 +87,67 @@ class RambleLoginView(LoginView):
 
 class RambleLogoutView(LogoutView):
     next_page = reverse_lazy("login")
+
+
+def _client_ip(request):
+    forwarded = (request.META.get("HTTP_X_FORWARDED_FOR") or "").strip()
+    if forwarded:
+        return forwarded.split(",")[0].strip() or "unknown"
+    return (request.META.get("REMOTE_ADDR") or "").strip() or "unknown"
+
+
+def _cache_count(key):
+    try:
+        return int(cache.get(key) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def password_reset_rate_limited(request, email):
+    email_key = f"pwreset:email:{(email or '').strip().lower()}"
+    ip_key = f"pwreset:ip:{_client_ip(request)}"
+    email_count = _cache_count(email_key)
+    ip_count = _cache_count(ip_key)
+    if email_count >= PASSWORD_RESET_EMAIL_LIMIT or ip_count >= PASSWORD_RESET_IP_LIMIT:
+        return True
+    cache.set(email_key, email_count + 1, PASSWORD_RESET_WINDOW_SECONDS)
+    cache.set(ip_key, ip_count + 1, PASSWORD_RESET_WINDOW_SECONDS)
+    return False
+
+
+class RamblePasswordResetView(PasswordResetView):
+    template_name = "accounts/password_reset.html"
+    email_template_name = "emails/password_reset.txt"
+    html_email_template_name = "emails/password_reset.html"
+    subject_template_name = "emails/password_reset_subject.txt"
+    form_class = RamblePasswordResetForm
+    success_url = reverse_lazy("password_reset_done")
+
+    def form_valid(self, form):
+        email = form.cleaned_data["email"]
+        if password_reset_rate_limited(self.request, email):
+            auth_log.warning("Password reset rate limited")
+            return redirect(self.get_success_url())
+        return super().form_valid(form)
+
+
+class RamblePasswordResetDoneView(PasswordResetDoneView):
+    template_name = "accounts/password_reset_done.html"
+
+
+class RamblePasswordResetConfirmView(PasswordResetConfirmView):
+    template_name = "accounts/password_reset_confirm.html"
+    form_class = StyledSetPasswordForm
+    success_url = reverse_lazy("password_reset_complete")
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        Token.objects.filter(user=form.user).delete()
+        return response
+
+
+class RamblePasswordResetCompleteView(PasswordResetCompleteView):
+    template_name = "accounts/password_reset_complete.html"
 
 
 def signup(request):

@@ -5,17 +5,22 @@ from unittest.mock import MagicMock, patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from rest_framework.authtoken.models import Token
 
 from notes.models import Note
 
 from .emails import (
-    greeting_name,
     schedule_check_in_email_for_user,
     send_check_in_email,
+    send_password_reset_email,
     send_welcome_email,
 )
 from .entitlements import expire_apple_access
@@ -39,6 +44,8 @@ class AuthPageTests(TestCase):
         self.assertContains(response, 'autocomplete="current-password"')
         self.assertNotContains(response, 'autocomplete="off"')
         self.assertContains(response, reverse("signup"))
+        self.assertContains(response, reverse("password_reset"))
+        self.assertContains(response, "Forgot password?")
         self.assertContains(response, "Use the same login in the iPhone app")
         self.assertContains(response, "download-on-the-app-store.svg")
         self.assertContains(response, settings.APP_STORE_URL)
@@ -84,6 +91,137 @@ class AuthPageTests(TestCase):
         self.assertContains(response, "Includes the free iPhone app")
         self.assertContains(response, "download-on-the-app-store.svg")
         self.assertNotContains(response, "£100 a year")
+
+
+@override_settings(
+    RESEND_API_KEY="re_test",
+    DEFAULT_FROM_EMAIL="Tom <hello@mail.yourramble.com>",
+    EMAIL_REPLY_TO="tom@yourramble.com",
+    PUBLIC_BASE_URL="https://yourramble.com",
+)
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("reset@example.com", "password12")
+
+    def test_forgot_password_page(self):
+        response = self.client.get(reverse("password_reset"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Forgot password")
+        self.assertContains(response, "Send reset link")
+        self.assertContains(response, 'autocomplete="email"')
+        self.assertContains(response, reverse("login"))
+
+    @patch("accounts.emails.resend.Emails.send")
+    def test_reset_email_sent_when_account_exists(self, mock_send):
+        mock_send.return_value = {"id": "email_reset"}
+        response = self.client.post(
+            reverse("password_reset"),
+            {"email": "Reset@example.com"},
+        )
+        self.assertRedirects(response, reverse("password_reset_done"))
+        mock_send.assert_called_once()
+        payload = mock_send.call_args.args[0]
+        self.assertEqual(payload["to"], ["reset@example.com"])
+        self.assertEqual(payload["subject"], "Reset your Ramble password")
+        self.assertIn("/forgot-password/confirm/", payload["html"])
+        self.assertIn("Hello,", payload["text"])
+
+        done = self.client.get(reverse("password_reset_done"))
+        self.assertContains(done, "If an account exists for that address")
+
+    @patch("accounts.emails.resend.Emails.send")
+    def test_unknown_email_does_not_send_or_reveal_account(self, mock_send):
+        response = self.client.post(
+            reverse("password_reset"),
+            {"email": "missing@example.com"},
+        )
+        self.assertRedirects(response, reverse("password_reset_done"))
+        mock_send.assert_not_called()
+        done = self.client.get(reverse("password_reset_done"))
+        self.assertContains(done, "If an account exists for that address")
+
+    @patch("accounts.emails.resend.Emails.send")
+    def test_password_can_be_reset_from_emailed_link(self, mock_send):
+        mock_send.return_value = {"id": "email_reset"}
+        token, _created = Token.objects.get_or_create(user=self.user)
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        reset_token = default_token_generator.make_token(self.user)
+        confirm_url = reverse(
+            "password_reset_confirm",
+            kwargs={"uidb64": uid, "token": reset_token},
+        )
+        first = self.client.get(confirm_url)
+        self.assertEqual(first.status_code, 302)
+        self.assertIn("/set-password/", first["Location"])
+
+        form_page = self.client.get(first["Location"])
+        self.assertContains(form_page, "Choose a new password")
+        response = self.client.post(
+            first["Location"],
+            {"new_password1": "new-password-99", "new_password2": "new-password-99"},
+        )
+        self.assertRedirects(response, reverse("password_reset_complete"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("new-password-99"))
+        self.assertFalse(Token.objects.filter(key=token.key).exists())
+
+        reused = self.client.get(confirm_url)
+        self.assertEqual(reused.status_code, 200)
+        self.assertContains(reused, "Link expired")
+
+    def test_password_reset_complete_page(self):
+        response = self.client.get(reverse("password_reset_complete"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Password updated")
+        self.assertContains(response, "Take me to sign in")
+        self.assertContains(response, reverse("login"))
+
+    def test_invalid_reset_link(self):
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        response = self.client.get(
+            reverse(
+                "password_reset_confirm",
+                kwargs={"uidb64": uid, "token": "not-a-valid-token"},
+            )
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Link expired")
+        self.assertContains(response, reverse("password_reset"))
+
+    @patch("accounts.emails.resend.Emails.send")
+    def test_reset_requests_are_rate_limited(self, mock_send):
+        mock_send.return_value = {"id": "email_reset"}
+        for _ in range(3):
+            response = self.client.post(
+                reverse("password_reset"),
+                {"email": "reset@example.com"},
+            )
+            self.assertRedirects(response, reverse("password_reset_done"))
+        self.assertEqual(mock_send.call_count, 3)
+
+        response = self.client.post(
+            reverse("password_reset"),
+            {"email": "reset@example.com"},
+        )
+        self.assertRedirects(response, reverse("password_reset_done"))
+        self.assertEqual(mock_send.call_count, 3)
+
+    @override_settings(RESEND_API_KEY="re_test")
+    @patch("accounts.emails.resend.Emails.send")
+    def test_send_password_reset_email_payload(self, mock_send):
+        mock_send.return_value = {"id": "email_reset"}
+        self.assertTrue(
+            send_password_reset_email(
+                email="jane.doe@example.com",
+                reset_url="https://yourramble.com/forgot-password/confirm/abc/def/",
+            )
+        )
+        payload = mock_send.call_args.args[0]
+        self.assertEqual(payload["subject"], "Reset your Ramble password")
+        self.assertIn("https://yourramble.com/forgot-password/confirm/abc/def/", payload["html"])
+        self.assertIn("Hello,", payload["text"])
+        self.assertNotIn("Hi Jane", payload["text"])
 
 
 class SignupCheckoutTests(TestCase):
@@ -258,10 +396,6 @@ class FulfillmentTests(TestCase):
 
 
 class WelcomeEmailTests(TestCase):
-    def test_greeting_name_from_email(self):
-        self.assertEqual(greeting_name("jane.doe+promo@example.com"), "Jane Doe")
-        self.assertEqual(greeting_name("123@example.com"), "there")
-
     @override_settings(
         RESEND_API_KEY="re_test",
         DEFAULT_FROM_EMAIL="Tom <hello@mail.yourramble.com>",
@@ -279,11 +413,13 @@ class WelcomeEmailTests(TestCase):
         self.assertEqual(payload["to"], ["jane.doe@example.com"])
         self.assertEqual(payload["reply_to"], "tom@yourramble.com")
         self.assertEqual(payload["subject"], "You're in. Here's how to start")
-        self.assertIn("Hi Jane Doe,", payload["html"])
+        self.assertIn("Hello,", payload["html"])
         self.assertIn("<strong>jane.doe@example.com</strong>", payload["html"])
         self.assertIn("https://yourramble.com/settings/", payload["html"])
         self.assertIn("https://yourramble.com/privacy/", payload["html"])
-        self.assertIn("Hi Jane Doe,", payload["text"])
+        self.assertIn("Hello,", payload["text"])
+        self.assertNotIn("Hi Jane", payload["html"])
+        self.assertNotIn("Hi Jane", payload["text"])
 
     @override_settings(RESEND_API_KEY="")
     @patch("accounts.emails.resend.Emails.send")

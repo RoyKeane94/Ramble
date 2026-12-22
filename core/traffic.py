@@ -85,6 +85,7 @@ _PRIVATE_PREFIXES = (
     "/t/",
     "/login/",
     "/logout/",
+    "/forgot-password/",
     "/.well-known/",
 )
 _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1"})

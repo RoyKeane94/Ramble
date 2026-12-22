@@ -1,4 +1,4 @@
-Hi {{ first_name }},
+Hello,
 
 Thanks for signing up to Ramble. I'm Tom, and I built it because my best thoughts kept arriving when there was nowhere to put them.
 
