@@ -272,7 +272,17 @@ class EstateAgentsLandingTests(TestCase):
             title="How to write viewing feedback for vendors",
             heading="How to write viewing feedback for vendors",
             slug="how-to-write-viewing-feedback-for-vendors",
+            section="estate-agents",
             body="Viewing feedback.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+        BlogPost.objects.create(
+            title="Saturday viewing notes",
+            heading="Saturday viewing notes",
+            slug="saturday-viewing-notes",
+            section="estate-agents",
+            body="Saturday notes.",
             is_published=True,
             published_at=timezone.now(),
         )
@@ -298,11 +308,28 @@ class EstateAgentsLandingTests(TestCase):
         self.assertContains(response, "Viewings and feedback")
         self.assertContains(
             response,
-            'href="/how-to-write-viewing-feedback-for-vendors/"',
+            'href="/estate-agents/how-to-write-viewing-feedback-for-vendors/"',
         )
         self.assertContains(response, 'href="/estate-agents/block-viewing-notes/"')
+        self.assertContains(response, 'href="/estate-agents/saturday-viewing-notes/"')
+        self.assertContains(response, "Saturday viewing notes")
         self.assertNotContains(response, "Second viewing notes")
         self.assertNotContains(response, "Valuations and instructions")
+
+    def test_moved_estate_post_redirects_from_the_old_root_url(self):
+        from core.models import BlogPost
+
+        post = BlogPost.objects.create(
+            title="Dictation for estate agents",
+            slug="dictation-for-estate-agents",
+            section="estate-agents",
+            body="Dictate the viewing.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+        response = self.client.get("/dictation-for-estate-agents/")
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response["Location"], post.get_absolute_url())
 
     def test_estate_section_post_still_resolves(self):
         from core.models import BlogPost

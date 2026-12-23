@@ -429,6 +429,16 @@ def root_slug(request, slug):
     """Single path segment: a section index, or a main-blog post."""
     if BlogSection.objects.filter(slug=slug).exists():
         return section_list(request, slug)
+    moved = (
+        BlogPost.objects.filter(slug=slug)
+        .exclude(section=BlogPost.BLOG_SECTION)
+        .first()
+    )
+    if moved and (
+        moved.is_published
+        or (request.user.is_authenticated and request.user.is_superuser)
+    ):
+        return redirect(moved.get_absolute_url(), permanent=True)
     return _article_detail(request, slug, section=BlogPost.BLOG_SECTION)
 
 

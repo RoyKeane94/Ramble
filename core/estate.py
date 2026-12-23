@@ -10,8 +10,12 @@ from core.public_urls import public_absolute_url
 
 ESTATE_SECTION_SLUG = "estate-agents"
 
-# Published posts are resolved by slug, whether they live on the main blog
-# or under /estate-agents/. Unpublished drafts stay off the public hub.
+# Known estate slugs, used to group the hub and to assign posts to the
+# Estate agents section. Unpublished drafts stay off the public hub.
+# Draft 23 keeps slug estate-agents and stays unpublished so /estate-agents/
+# remains the landing page.
+ESTATE_HUB_DRAFT_SLUG = "estate-agents"
+
 ESTATE_OVERVIEW_GUIDES = (
     ("dictation-for-estate-agents", "Dictation for estate agents"),
     ("estate-agent-notes-app-for-iphone", "Estate agent notes app for iPhone"),
@@ -120,13 +124,32 @@ def _guide_slugs():
     return slugs
 
 
-def _published_posts_by_slug():
-    posts = BlogPost.objects.filter(
+def estate_section_post_slugs():
+    """Slugs that belong in the Estate agents section."""
+    return [slug for slug in _guide_slugs() if slug != ESTATE_HUB_DRAFT_SLUG]
+
+
+def _published_estate_posts():
+    """Published posts in the Estate agents section, plus catalog posts not yet assigned."""
+    published = BlogPost.objects.filter(
         is_published=True,
         published_at__isnull=False,
-        slug__in=_guide_slugs(),
     )
-    return {post.slug: post for post in posts}
+    posts = list(published.filter(section=ESTATE_SECTION_SLUG))
+    seen = {post.slug for post in posts}
+    # Until the section assignment lands, keep showing the live catalog posts
+    # that still sit on the main blog.
+    posts.extend(
+        published.filter(
+            section=BlogPost.BLOG_SECTION,
+            slug__in=estate_section_post_slugs(),
+        ).exclude(slug__in=seen)
+    )
+    return posts
+
+
+def _published_posts_by_slug():
+    return {post.slug: post for post in _published_estate_posts()}
 
 
 def _guide_link(post, fallback_title):
@@ -139,11 +162,13 @@ def _guide_link(post, fallback_title):
 def estate_guide_groups():
     """Published estate guides, grouped for the /estate-agents/ hub."""
     published = _published_posts_by_slug()
+    used = set()
     overview = []
     for slug, title in ESTATE_OVERVIEW_GUIDES:
         post = published.get(slug)
         if post:
             overview.append(_guide_link(post, title))
+            used.add(slug)
 
     clusters = []
     for label, items in ESTATE_GUIDE_CLUSTERS:
@@ -152,8 +177,17 @@ def estate_guide_groups():
             post = published.get(slug)
             if post:
                 links.append(_guide_link(post, title))
+                used.add(slug)
         if links:
             clusters.append({"label": label, "links": links})
+
+    extras = [
+        _guide_link(post, post.display_heading)
+        for post in published.values()
+        if post.slug not in used
+    ]
+    if extras:
+        overview.extend(extras)
     return {"overview": overview, "clusters": clusters}
 
 
