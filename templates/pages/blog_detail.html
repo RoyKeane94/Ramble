@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load blog_extras %}
+{% load static blog_extras %}
 
 {% block html_lang %}en-GB{% endblock %}
 
@@ -42,15 +42,21 @@
       <p class="blog-draft-badge">Draft — only you can see this</p>
       {% endif %}
       <h1 class="page-title">{{ post.display_heading }}</h1>
-      <p class="legal-updated">
-        By {{ post.byline_display }}
+      <div class="legal-updated blog-post-meta">
+        <span>By {{ post.byline_display }}</span>
         {% if not post.is_published %}
-        · Not published
+        <span>· Not published</span>
         {% endif %}
         {% if user.is_superuser %}
-        · <a class="text-link" href="{{ post.get_edit_url }}">Edit</a>
+        <span>·</span>
+        <a class="text-link" href="{{ post.get_edit_url }}">Edit</a>
+        <span>·</span>
+        <form method="post" action="{{ post.get_delete_url }}" class="blog-delete-form" data-confirm="Delete this post?">
+          {% csrf_token %}
+          <button type="submit" class="text-link blog-delete-link">Delete</button>
+        </form>
         {% endif %}
-      </p>
+      </div>
     </header>
 
     {% include "includes/blog_audience_sections.html" %}
@@ -72,4 +78,9 @@
     </p>
   </article>
 </div>
+{% endblock %}
+{% block extra_js %}
+{% if user.is_superuser %}
+<script src="{% static 'js/blog-delete.js' %}?v=1"></script>
+{% endif %}
 {% endblock %}

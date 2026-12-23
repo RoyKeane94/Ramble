@@ -3195,6 +3195,26 @@ a.album-chip:focus-visible {
   margin: 40px 0 0;
 }
 
+.blog-post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35em;
+}
+
+.blog-delete-form {
+  display: inline;
+  margin: 0;
+}
+
+.blog-delete-link {
+  color: #9b2c2c;
+}
+
+.blog-delete-link:hover {
+  color: #7a2323;
+}
+
 .blog-form {
   max-width: 42rem;
   display: flex;

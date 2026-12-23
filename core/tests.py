@@ -639,6 +639,8 @@ class BlogPostTests(TestCase):
 
         draft = self.client.get(reverse("notes:blog_detail", args=["secret-draft"]))
         self.assertEqual(draft.status_code, 404)
+        self.assertNotContains(published, reverse("notes:blog_delete", args=["hello-ramble"]))
+        self.assertNotContains(published, "Delete")
 
     def test_regular_user_cannot_write(self):
         self.client.force_login(self.user)
@@ -665,6 +667,16 @@ class BlogPostTests(TestCase):
         draft_view = self.client.get(reverse("notes:blog_detail", args=["secret-draft"]))
         self.assertEqual(draft_view.status_code, 200)
         self.assertContains(draft_view, "Draft — only you can see this")
+        self.assertContains(draft_view, reverse("notes:blog_delete", args=["secret-draft"]))
+        self.assertContains(draft_view, "Delete")
+
+        published_view = self.client.get(reverse("notes:blog_detail", args=["hello-ramble"]))
+        self.assertContains(published_view, reverse("notes:blog_delete", args=["hello-ramble"]))
+        self.assertContains(published_view, 'data-confirm="Delete this post?"')
+
+        get_delete = self.client.get(reverse("notes:blog_delete", args=["hello-ramble"]))
+        self.assertEqual(get_delete.status_code, 405)
+        self.assertTrue(BlogPost.objects.filter(pk=self.published.pk).exists())
 
         create = self.client.post(
             reverse("notes:blog_create"),
@@ -708,7 +720,10 @@ class BlogPostTests(TestCase):
 
         delete = self.client.post(reverse("notes:blog_delete", args=[post.slug]))
         self.assertEqual(delete.status_code, 302)
+        self.assertEqual(delete["Location"], reverse("notes:blog"))
         self.assertFalse(BlogPost.objects.filter(pk=post.pk).exists())
+        listed_after = self.client.get(reverse("notes:blog"))
+        self.assertContains(listed_after, "Post deleted.")
 
     def test_render_blog_body_subheadings_and_bold(self):
         html = render_blog_body(
@@ -1206,6 +1221,8 @@ class BlogPostTests(TestCase):
         self.assertEqual(detail.status_code, 200)
         self.assertContains(detail, "Talk the pitch through")
         self.assertContains(detail, "← Founders")
+        self.assertContains(detail, post.get_delete_url())
+        self.assertContains(detail, "Delete")
 
         self.client.logout()
         public_blog = self.client.get(reverse("notes:blog"))
@@ -1221,3 +1238,11 @@ class BlogPostTests(TestCase):
         llms = self.client.get("/llms.txt").content.decode()
         self.assertIn("/founders/", llms)
         self.assertIn("Articles for founders and makers", llms)
+
+        self.client.force_login(self.superuser)
+        deleted = self.client.post(post.get_delete_url())
+        self.assertEqual(deleted.status_code, 302)
+        self.assertEqual(deleted["Location"], "/founders/")
+        self.assertFalse(BlogPost.objects.filter(pk=post.pk).exists())
+        section_after = self.client.get("/founders/")
+        self.assertContains(section_after, "Post deleted.")

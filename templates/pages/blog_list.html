@@ -36,6 +36,10 @@
 
   {% include "includes/blog_audience_sections.html" %}
 
+  {% for message in messages %}
+  <p class="support-ok" role="status">{{ message }}</p>
+  {% endfor %}
+
   {% if drafts %}
   <section class="blog-drafts" aria-label="Drafts">
     <h2 class="blog-section-label">Drafts</h2>
