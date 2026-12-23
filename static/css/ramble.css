@@ -2731,7 +2731,7 @@ a.album-chip:focus-visible {
 
 .landing-security-desc {
   margin: 0;
-  max-width: 22rem;
+  max-width: none;
   font-size: 15px;
   line-height: 1.55;
   color: var(--muted);
@@ -2739,17 +2739,21 @@ a.album-chip:focus-visible {
 
 .landing-security-more {
   margin: 28px 0 0;
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--muted);
 }
 
 .landing-security-more a {
-  color: var(--navy);
+  color: inherit;
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: rgba(90, 100, 144, 0.45);
+  text-underline-offset: 3px;
 }
 
 .landing-security-more a:hover {
   color: var(--navy-deep);
+  text-decoration-color: currentColor;
 }
 
 .landing-close {

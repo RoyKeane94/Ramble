@@ -134,6 +134,23 @@ class HomePageTests(SimpleTestCase):
         self.assertContains(response, "download-on-the-app-store.svg")
         self.assertContains(response, settings.APP_STORE_URL)
         self.assertContains(response, reverse("signup"))
+        self.assertContains(response, "Your notes are yours.")
+        self.assertContains(response, "Stored securely in the EU")
+        self.assertContains(
+            response,
+            "Your notes are encrypted in transit and stored securely on EU servers. We don’t keep your audio files on our servers, and you can delete your notes or account any time.",
+        )
+        self.assertContains(response, "Not used to train AI")
+        self.assertContains(
+            response,
+            "Your voice, recordings and notes are never used to train AI models, by us or our providers.",
+        )
+        self.assertContains(response, "For more information, read the")
+        self.assertContains(response, ">privacy policy</a>")
+        self.assertContains(response, 'href="/privacy/"')
+        self.assertNotContains(response, "Read the privacy policy")
+        self.assertNotContains(response, "Protected in transit")
+        self.assertNotContains(response, "Never used to train AI")
 
     def test_landing_seo_and_sharing(self):
         response = self.client.get(reverse("notes:home"))
@@ -228,17 +245,21 @@ class EstateAgentsLandingTests(TestCase):
         self.assertContains(response, "Speak naturally")
         self.assertContains(response, "Organise by property")
         self.assertContains(response, "Copy into your CRM")
-        self.assertContains(response, "Protected in transit")
+        self.assertContains(response, "Your notes are yours.")
+        self.assertContains(response, "Stored securely in the EU")
         self.assertContains(
             response,
-            "Ramble uses HTTPS to send recordings and notes between your devices, Ramble and our service providers.",
+            "Your notes are encrypted in transit and stored securely on EU servers. We don’t keep your audio files on our servers, and you can delete your notes or account any time.",
         )
-        self.assertContains(response, "AI training")
+        self.assertContains(response, "Not used to train AI")
         self.assertContains(
             response,
-            "We don’t use your recordings or notes to train AI models or give our providers permission to do so.",
+            "Your voice, recordings and notes are never used to train AI models, by us or our providers.",
         )
+        self.assertContains(response, "For more information, read the")
+        self.assertContains(response, ">privacy policy</a>")
         self.assertContains(response, 'href="/privacy/"')
+        self.assertNotContains(response, "Read the privacy policy")
         self.assertContains(response, "Do I need to record the viewing?")
         self.assertNotContains(response, "Do I need to record the whole meeting?")
         self.assertContains(response, 'href="/login/"')
