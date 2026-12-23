@@ -26,6 +26,7 @@ app_name = "notes"
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("estate-agents/", views.estate_agents, name="estate_agents"),
     path("privacy/", views.privacy, name="privacy"),
     path("terms/", views.terms, name="terms"),
     path("support/", support, name="support"),

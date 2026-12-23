@@ -22,6 +22,7 @@ The agent can copy the full note into the property record in their CRM and use t
 
 ## Guides for estate agents
 
+- [Ramble for estate agents]({{ home }}estate-agents/)
 - [Estate agent notes app for iPhone]({{ home }}estate-agent-notes-app-for-iphone/)
 - [Dictation for estate agents]({{ home }}dictation-for-estate-agents/)
 - [How to write viewing feedback for vendors]({{ home }}how-to-write-viewing-feedback-for-vendors/)

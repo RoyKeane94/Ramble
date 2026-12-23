@@ -207,6 +207,7 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("<loc>https://yourramble.com/support/</loc>", body)
         self.assertIn("<loc>https://yourramble.com/blog/</loc>", body)
         self.assertIn("<loc>https://yourramble.com/signup/</loc>", body)
+        self.assertIn("<loc>https://yourramble.com/estate-agents/</loc>", body)
         self.assertIn("<lastmod>", body)
         self.assertNotIn("<changefreq>", body)
         self.assertNotIn("<priority>", body)
@@ -224,6 +225,7 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("## How UK estate agents use Ramble", body)
         self.assertIn("second viewing at 14 Elm Road", body)
         self.assertIn("## Guides for estate agents", body)
+        self.assertIn("https://yourramble.com/estate-agents/", body)
         self.assertIn("https://yourramble.com/dictation-for-estate-agents/", body)
         self.assertIn("## Other professional uses", body)
         self.assertIn("## How it works", body)
@@ -1040,8 +1042,7 @@ class BlogPostTests(TestCase):
                 "title": "Between viewings",
                 "heading": "",
                 "slug": "between-viewings",
-                "section": "__new__",
-                "new_section_name": "Estate agents",
+                "section": "estate-agents",
                 "excerpt": "",
                 "meta_description": "Get notes down between viewings.",
                 "seo_notes": "",
@@ -1055,6 +1056,30 @@ class BlogPostTests(TestCase):
         post = BlogPost.objects.get(slug="between-viewings")
         self.assertEqual(post.section, "estate-agents")
         self.assertEqual(post.get_absolute_url(), "/estate-agents/between-viewings/")
+
+    def test_create_post_with_inline_new_section_name(self):
+        self.client.force_login(self.superuser)
+        create = self.client.post(
+            reverse("notes:blog_create"),
+            {
+                "title": "On site notes",
+                "heading": "",
+                "slug": "on-site-notes",
+                "section": "__new__",
+                "new_section_name": "Surveyors",
+                "excerpt": "",
+                "meta_description": "Get notes down on site.",
+                "seo_notes": "",
+                "body": "Talk it through on site.",
+                "is_published": "on",
+            },
+        )
+        self.assertEqual(create.status_code, 302)
+        section = BlogSection.objects.get(slug="surveyors")
+        self.assertEqual(section.name, "Surveyors")
+        post = BlogPost.objects.get(slug="on-site-notes")
+        self.assertEqual(post.section, "surveyors")
+        self.assertEqual(post.get_absolute_url(), "/surveyors/on-site-notes/")
 
     def test_blog_and_posts_show_audience_sections(self):
         BlogSection.objects.get_or_create(

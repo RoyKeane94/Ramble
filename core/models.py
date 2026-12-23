@@ -195,6 +195,8 @@ class BlogSection(models.Model):
     def get_absolute_url(self):
         from django.urls import reverse
 
+        if self.slug == "estate-agents":
+            return reverse("notes:estate_agents")
         # Same single-segment path as main blog posts; root_slug disambiguates.
         return reverse("notes:blog_detail", kwargs={"slug": self.slug})
 

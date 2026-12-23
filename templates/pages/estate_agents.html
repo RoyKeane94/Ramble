@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% load static blog_extras %}
+
+{% block html_lang %}en-GB{% endblock %}
+
+{% block title %}Ramble for estate agents — Easier said than typed.{% endblock %}
+{% block meta_description %}Speak into your iPhone after viewings, valuations and vendor calls. Open readable notes on your computer back at the office.{% endblock %}
+{% block og_title %}Ramble for estate agents — Easier said than typed.{% endblock %}
+{% block og_description %}Speak into your iPhone after viewings, valuations and vendor calls. Open readable notes on your computer back at the office.{% endblock %}
+{% block twitter_title %}Ramble for estate agents — Easier said than typed.{% endblock %}
+{% block twitter_description %}Speak into your iPhone after viewings, valuations and vendor calls. Open readable notes on your computer back at the office.{% endblock %}
+{% block og_image_alt %}Ramble for estate agents — Easier said than typed.{% endblock %}
+{% block twitter_image_alt %}Ramble for estate agents — Easier said than typed.{% endblock %}
+
+{% block extra_head %}
+<link rel="preload" as="font" href="{% static 'fonts/SuperSans-VF-Upright.woff2' %}" type="font/woff2" crossorigin>
+<link rel="preload" as="font" href="{% static 'fonts/SuperSansMono-VF.woff2' %}" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#ffffff">
+{% for block in estate_jsonld %}
+<script type="application/ld+json">{{ block }}</script>
+{% endfor %}
+<script type="application/ld+json">{{ estate_faq_jsonld }}</script>
+{% endblock %}
+
+{% block body_class %}is-landing-page{% endblock %}
+
+{% block content %}
+<div class="shell shell-wide">
+  <section class="hero-landing hero-landing--simple" aria-label="Ramble for estate agents">
+    <div class="hero-landing-copy">
+      <h1 class="hero-title">
+        <span class="hero-kicker">Ramble for estate agents</span>
+        Easier said than typed.
+      </h1>
+      <p class="hero-lede">Speak into your iPhone after viewings, valuations and vendor calls. Open readable notes on your computer back at the office.</p>
+      <div class="hero-get">
+        <a class="btn btn-primary hero-get-signup" href="{% url 'signup' %}">Start your 7-day free trial</a>
+      </div>
+      <p class="hero-price">Then £9.99 a month. Cancel anytime.</p>
+    </div>
+  </section>
+
+  <section class="notes-pair" aria-label="Notes on your phone and computer">
+    <section class="desk-notes" aria-labelledby="desk-notes-title">
+      <h2 id="desk-notes-title">Say it on your iPhone.<br><span class="desk-notes-payoff">Find it on your laptop.</span></h2>
+      <p>By the time you’re back at the office, your notes are ready to copy into your CRM or vendor update.</p>
+    </section>
+
+    <section class="work-notes" aria-labelledby="work-notes-title" data-work-notes>
+      <h2 id="work-notes-title">“I’ll write that up later.”</h2>
+      <div class="work-notes-switch" role="tablist" aria-label="Example notes">
+        <button
+          class="work-notes-tab is-active"
+          type="button"
+          role="tab"
+          id="work-notes-tab-viewing"
+          aria-controls="work-notes-panel-viewing"
+          aria-selected="true"
+          tabindex="0"
+        >Viewing</button>
+        <button
+          class="work-notes-tab"
+          type="button"
+          role="tab"
+          id="work-notes-tab-valuation"
+          aria-controls="work-notes-panel-valuation"
+          aria-selected="false"
+          tabindex="-1"
+        >Valuation</button>
+        <button
+          class="work-notes-tab"
+          type="button"
+          role="tab"
+          id="work-notes-tab-vendor"
+          aria-controls="work-notes-panel-vendor"
+          aria-selected="false"
+          tabindex="-1"
+        >Vendor call</button>
+      </div>
+      <div class="work-notes-panels">
+        <article
+          class="work-note-panel is-active"
+          role="tabpanel"
+          id="work-notes-panel-viewing"
+          aria-labelledby="work-notes-tab-viewing"
+        >
+          <h3>14 Park Road</h3>
+          <p>Just shown the Coopers round 14 Park Road. They stayed a good half an hour. I thought the road might put them off, but once we were in the garden you could hardly hear it. They went back out there twice.</p>
+          <p>The sticking point is where Alex is going to work. He’s at home four days a week and they want to keep the spare room for her mum. There’s a recess on the landing by the window that might just take his desk. He reckons it’s about a metre and a half wide.</p>
+          <p>I’m back there at three with another couple, so I said I’d take a tape measure and send a photo. If it fits, they’d like to come back on Saturday with the children.</p>
+        </article>
+        <article
+          class="work-note-panel"
+          role="tabpanel"
+          id="work-notes-panel-valuation"
+          aria-labelledby="work-notes-tab-valuation"
+        >
+          <h3>8 Willow Lane</h3>
+          <p>Just left Jane at 8 Willow Lane. She’s found a bungalow round the corner from her daughter and she’s worried it’ll go before she can get hers on the market.</p>
+          <p>She asked how quickly we could get the photos done if she gives us the go-ahead tomorrow.</p>
+          <p>She’s got £550,000 in mind because that’s what number 12 went for in June. I’d forgotten they’d bought a bit of the garden next door. You can see it quite clearly from Jane’s bedroom. They’ve got room for a drive down the side and she hasn’t.</p>
+          <p>I said I’d send her the details for number 6 as well. That’s a much closer match. I need to check when the photographer’s free before I ring her at ten tomorrow.</p>
+        </article>
+        <article
+          class="work-note-panel"
+          role="tabpanel"
+          id="work-notes-panel-vendor"
+          aria-labelledby="work-notes-tab-vendor"
+        >
+          <h3>32 Grove Street</h3>
+          <p>Just had Mark on the phone about the offer on 32 Grove Street. He’s had a chat with Liz and they’d take £460,000 if they can be out by the end of March. Their daughter’s due in April and they want to be settled up in York by then.</p>
+          <p>He asked me again about the flat at the bottom of the chain. When I spoke to the buyers on Friday they said it was sold, but looking back at my notes I think they’d only had an offer. I said I’d check exactly where things had got to.</p>
+          <p>I’ll ring the agent handling the flat first thing. Mark’s teaching all morning, so he asked me to call Liz on her mobile and she’ll catch him at lunch.</p>
+        </article>
+      </div>
+    </section>
+  </section>
+
+  <section class="estate-how" aria-labelledby="estate-how-title">
+    <h2 id="estate-how-title" class="estate-how-title">How it works</h2>
+    <div class="estate-how-grid">
+      <article class="estate-how-item">
+        <h3>Speak naturally</h3>
+        <p>Open Ramble and start talking. Pause, correct yourself or start again. Ramble takes care of the ums, false starts and punctuation.</p>
+      </article>
+      <article class="estate-how-item">
+        <h3>Organise by property</h3>
+        <p>Keep each property’s notes in an album, or find them in Recents on your iPhone and computer.</p>
+      </article>
+      <article class="estate-how-item">
+        <h3>Copy into your CRM</h3>
+        <p>Open the note on your laptop and copy the relevant text into your CRM or vendor update.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="landing-security" aria-labelledby="landing-security-title">
+    <h2 id="landing-security-title" class="landing-security-title reveal">Your notes are yours.</h2>
+    <ul class="landing-security-grid">
+      <li class="landing-security-item reveal">
+        <h3 class="landing-security-name">Protected in transit</h3>
+        <p class="landing-security-desc">Ramble uses HTTPS to send recordings and notes between your devices, Ramble and our service providers.</p>
+      </li>
+      <li class="landing-security-item reveal">
+        <h3 class="landing-security-name">AI training</h3>
+        <p class="landing-security-desc">We don’t use your recordings or notes to train AI models or give our providers permission to do so.</p>
+      </li>
+    </ul>
+    <p class="landing-security-more"><a href="{% url 'notes:privacy' %}">Read the privacy policy</a></p>
+  </section>
+
+  <section class="landing-faq" aria-labelledby="landing-faq-title">
+    <h2 id="landing-faq-title" class="landing-faq-title reveal">FAQ</h2>
+    <div class="landing-faq-list reveal">
+      <details class="landing-faq-item">
+        <summary class="landing-faq-q">Do I need to record the viewing?</summary>
+        <div class="landing-faq-a">
+          <p>No. Afterwards, open Ramble and say what you want to remember.</p>
+        </div>
+      </details>
+      <details class="landing-faq-item">
+        <summary class="landing-faq-q">Will Ramble rewrite what I say?</summary>
+        <div class="landing-faq-a">
+          <p>Ramble removes fillers and false starts and adds punctuation. It keeps your wording and the detail you include. Check important names, dates and figures before using a note.</p>
+        </div>
+      </details>
+      <details class="landing-faq-item">
+        <summary class="landing-faq-q">Can I access my notes on my computer?</summary>
+        <div class="landing-faq-a">
+          <p>Yes. Sign in at <a href="{% url 'login' %}">yourramble.com/login/</a> with the email and password you use on your iPhone. Once a note has synced, you can read, edit or copy it on either device.</p>
+        </div>
+      </details>
+      <details class="landing-faq-item">
+        <summary class="landing-faq-q">Can I use it with my CRM?</summary>
+        <div class="landing-faq-a">
+          <p>Open your note on your computer and copy the relevant text into your CRM.</p>
+        </div>
+      </details>
+      <details class="landing-faq-item">
+        <summary class="landing-faq-q">How do I get started?</summary>
+        <div class="landing-faq-a">
+          <p>Create your account on the website, download the iPhone app and sign in with the same account.</p>
+        </div>
+      </details>
+      <details class="landing-faq-item">
+        <summary class="landing-faq-q">How much does it cost?</summary>
+        <div class="landing-faq-a">
+          <p>The website offers a 7-day free trial, then £9.99 a month. Cancel anytime. The standard allowance is 600 transcription minutes per calendar month.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  {% if estate_guides.overview or estate_guides.clusters %}
+  <section class="landing-guides" aria-labelledby="landing-guides-title">
+    <h2 id="landing-guides-title" class="landing-guides-title">Guides for estate agents</h2>
+    {% if estate_guides.overview %}
+    <ul class="landing-guides-overview">
+      {% for guide in estate_guides.overview %}
+      <li><a href="{{ guide.url }}">{{ guide.title }}</a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if estate_guides.clusters %}
+    <div class="landing-guides-grid">
+      {% for cluster in estate_guides.clusters %}
+      <div class="landing-guides-cluster">
+        <h3>{{ cluster.label }}</h3>
+        <ul>
+          {% for guide in cluster.links %}
+          <li><a href="{{ guide.url }}">{{ guide.title }}</a></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="landing-close" aria-labelledby="landing-close-title">
+    <h2 id="landing-close-title">One less thing to write up.</h2>
+    <a class="btn btn-primary landing-close-cta" href="{% url 'signup' %}">Start your 7-day free trial</a>
+    <p class="landing-close-price">Then £9.99 a month. Cancel anytime.</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block footer %}
+{% include "includes/legal_footer.html" with landing_footer=True %}
+{% endblock %}
+
+{% block extra_js %}
+{% load static %}
+<script src="{% static 'js/home-navbar-scroll.js' %}?v=1"></script>
+<script src="{% static 'js/home-scroll-animations.js' %}?v=5"></script>
+<script src="{% static 'js/home-work-notes.js' %}?v=4"></script>
+{% endblock %}

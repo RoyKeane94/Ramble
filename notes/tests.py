@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
 from notes.models import Note
@@ -147,6 +148,8 @@ class HomePageTests(SimpleTestCase):
         self.assertContains(response, "summary_large_image")
         self.assertContains(response, "og-image.png")
         self.assertContains(response, "7-day free trial, then £9.99 a month.")
+        self.assertContains(response, 'href="/estate-agents/"')
+        self.assertNotContains(response, "Ramble for estate agents")
 
     def test_landing_has_organization_website_and_app_json_ld(self):
         import re
@@ -184,6 +187,140 @@ class HomePageTests(SimpleTestCase):
             self.assertContains(response, 'property="og:title"', html=False)
             self.assertContains(response, 'name="twitter:card"', html=False)
             self.assertContains(response, "summary_large_image")
+
+
+class EstateAgentsLandingTests(TestCase):
+    def test_estate_landing_keeps_homepage_layout_with_estate_copy(self):
+        response = self.client.get(reverse("notes:estate_agents"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'lang="en-GB"', html=False)
+        self.assertContains(response, "Ramble for estate agents — Easier said than typed.")
+        self.assertContains(response, "Ramble for estate agents")
+        self.assertContains(response, "Easier said")
+        self.assertContains(
+            response,
+            "Speak into your iPhone after viewings, valuations and vendor calls. Open readable notes on your computer back at the office.",
+        )
+        self.assertContains(
+            response,
+            'name="description" content="Speak into your iPhone after viewings, valuations and vendor calls. Open readable notes on your computer back at the office."',
+            html=False,
+        )
+        self.assertContains(response, "Start your 7-day free trial")
+        self.assertContains(response, reverse("signup"))
+        self.assertContains(response, "Then £9.99 a month. Cancel anytime.")
+        self.assertNotContains(response, "download-on-the-app-store.svg")
+        self.assertNotContains(response, "Make a note of")
+        self.assertNotContains(response, "Keep everything together.")
+        self.assertContains(response, '<h1 class="hero-title">')
+        self.assertContains(response, '<span class="hero-kicker">Ramble for estate agents</span>')
+        self.assertContains(response, "14 Park Road")
+        self.assertContains(response, "Find it on your laptop.")
+        self.assertContains(
+            response,
+            "By the time you’re back at the office, your notes are ready to copy into your CRM or vendor update.",
+        )
+        self.assertContains(response, ">Viewing</button>")
+        self.assertContains(response, ">Valuation</button>")
+        self.assertContains(response, ">Vendor call</button>")
+        self.assertContains(response, "8 Willow Lane")
+        self.assertContains(response, "32 Grove Street")
+        self.assertContains(response, "Speak naturally")
+        self.assertContains(response, "Organise by property")
+        self.assertContains(response, "Copy into your CRM")
+        self.assertContains(response, "Protected in transit")
+        self.assertContains(
+            response,
+            "Ramble uses HTTPS to send recordings and notes between your devices, Ramble and our service providers.",
+        )
+        self.assertContains(response, "AI training")
+        self.assertContains(
+            response,
+            "We don’t use your recordings or notes to train AI models or give our providers permission to do so.",
+        )
+        self.assertContains(response, 'href="/privacy/"')
+        self.assertContains(response, "Do I need to record the viewing?")
+        self.assertNotContains(response, "Do I need to record the whole meeting?")
+        self.assertContains(response, 'href="/login/"')
+        self.assertContains(response, "copy the relevant text into your CRM")
+        self.assertContains(response, "600 transcription minutes")
+        self.assertContains(response, "One less thing to write up.")
+        self.assertContains(response, 'href="/estate-agents/"')
+        homepage = self.client.get(reverse("notes:home"))
+        self.assertContains(homepage, "What you agreed in the meeting.")
+        self.assertNotContains(homepage, "Ramble for estate agents")
+
+        import json
+        import re
+
+        blocks = [
+            json.loads(block)
+            for block in re.findall(
+                r'<script type="application/ld\+json">(.*?)</script>',
+                response.content.decode(),
+                re.S,
+            )
+        ]
+        app = next(block for block in blocks if block["@type"] == "SoftwareApplication")
+        self.assertEqual(app["offers"]["url"], "https://yourramble.com/signup/")
+        self.assertTrue(any(block["@type"] == "FAQPage" for block in blocks))
+
+    def test_guides_list_published_estate_posts_only(self):
+        from core.models import BlogPost
+
+        BlogPost.objects.create(
+            title="How to write viewing feedback for vendors",
+            heading="How to write viewing feedback for vendors",
+            slug="how-to-write-viewing-feedback-for-vendors",
+            body="Viewing feedback.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+        BlogPost.objects.create(
+            title="Block viewing notes",
+            heading="Block viewing notes",
+            slug="block-viewing-notes",
+            section="estate-agents",
+            body="Block viewings.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+        BlogPost.objects.create(
+            title="Second viewing notes",
+            heading="Second viewing notes",
+            slug="second-viewing-notes",
+            section="estate-agents",
+            body="Second viewings.",
+            is_published=False,
+        )
+        response = self.client.get("/estate-agents/")
+        self.assertContains(response, "Guides for estate agents")
+        self.assertContains(response, "Viewings and feedback")
+        self.assertContains(
+            response,
+            'href="/how-to-write-viewing-feedback-for-vendors/"',
+        )
+        self.assertContains(response, 'href="/estate-agents/block-viewing-notes/"')
+        self.assertNotContains(response, "Second viewing notes")
+        self.assertNotContains(response, "Valuations and instructions")
+
+    def test_estate_section_post_still_resolves(self):
+        from core.models import BlogPost
+
+        post = BlogPost.objects.create(
+            title="Between viewings",
+            slug="between-viewings",
+            section="estate-agents",
+            body="Talk it through in the car.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
+        response = self.client.get(post.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Between viewings")
+        hub = self.client.get("/estate-agents/")
+        self.assertContains(hub, "Easier said")
+        self.assertNotContains(hub, "Talk it through in the car.")
 
 
 class PublicBlogSocialMetaTests(TestCase):

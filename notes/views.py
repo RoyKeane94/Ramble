@@ -74,6 +74,25 @@ def home(request):
     )
 
 
+def estate_agents(request):
+    from django.utils.safestring import mark_safe
+
+    from core.estate import estate_faq_json_ld, estate_guide_groups, estate_json_ld_blocks
+
+    return render(
+        request,
+        "pages/estate_agents.html",
+        {
+            "estate_guides": estate_guide_groups(),
+            "estate_jsonld": [
+                mark_safe(block)
+                for block in estate_json_ld_blocks(app_store_url=settings.APP_STORE_URL)
+            ],
+            "estate_faq_jsonld": mark_safe(estate_faq_json_ld()),
+        },
+    )
+
+
 def privacy(request):
     return render(request, "pages/privacy.html")
 

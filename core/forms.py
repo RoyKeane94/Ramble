@@ -25,6 +25,7 @@ BLOG_RESERVED_SLUGS = frozenset(
         "blog",
         "celebrants",
         "crm",
+        "estate-agents",
         "healthz",
         "kpi",
         "library",

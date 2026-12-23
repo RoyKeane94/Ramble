@@ -114,7 +114,12 @@ def robots_txt(request):
         "Allow: /terms/",
         "Allow: /support/",
         "Allow: /blog/",
-        *[f"Allow: /{slug}/" for slug in BlogSection.objects.values_list("slug", flat=True)],
+        "Allow: /estate-agents/",
+        *[
+            f"Allow: /{slug}/"
+            for slug in BlogSection.objects.values_list("slug", flat=True)
+            if slug != "estate-agents"
+        ],
         "Allow: /signup/",
         "Allow: /login/",
     ]
@@ -181,6 +186,7 @@ def sitemap_xml(request):
     # lastmod = date the page content last really changed (W3C Datetime / YYYY-MM-DD).
     pages = [
         ("/", "2026-12-20"),
+        ("/estate-agents/", "2026-12-23"),
         ("/signup/", "2026-11-09"),
         ("/privacy/", "2026-10-04"),
         ("/terms/", "2026-11-06"),
@@ -195,6 +201,8 @@ def sitemap_xml(request):
         for slug in BlogSection.objects.values_list("slug", flat=True)
     }
     for section_slug in sorted(section_slugs):
+        if section_slug == "estate-agents":
+            continue
         section_posts = [p for p in published if p.section == section_slug]
         if not section_posts:
             continue
