@@ -638,6 +638,8 @@ class BlogPostTests(TestCase):
         self.assertEqual(published.status_code, 200)
         self.assertContains(published, "First paragraph.")
         self.assertContains(published, "Second paragraph.")
+        self.assertContains(published, 'class="legal-lede"')
+        self.assertContains(published, "A first note")
 
         draft = self.client.get(reverse("notes:blog_detail", args=["secret-draft"]))
         self.assertEqual(draft.status_code, 404)
@@ -814,6 +816,28 @@ class BlogPostTests(TestCase):
         self.assertLessEqual(len(description), 155)
         self.assertTrue(description.endswith("…"))
         self.assertFalse(description.endswith(" …"))
+
+    def test_detail_hides_excerpt_when_body_already_starts_with_it(self):
+        opening = (
+            "When a tenant says they are leaving, the call usually covers more "
+            "than the leaving date."
+        )
+        post = BlogPost.objects.create(
+            title="Tenant notice notes",
+            slug="tenant-notice-notes",
+            excerpt=opening,
+            body=f"{opening} The landlord will then want to know what happens next.",
+            is_published=True,
+            published_at=timezone.now(),
+            author=self.superuser,
+        )
+        page = self.client.get(reverse("notes:blog_detail", args=[post.slug]))
+        html = page.content.decode()
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'class="legal-lede"')
+        self.assertContains(page, opening)
+        article = html.split('<div class="blog-body', 1)[1]
+        self.assertEqual(article.count(opening), 1)
 
     def test_llms_txt_lists_main_blog_posts(self):
         llms = self.client.get("/llms.txt").content.decode()

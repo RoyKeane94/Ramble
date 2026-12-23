@@ -297,6 +297,14 @@ class BlogPost(models.Model):
             return truncate_meta(text)
         return f"{self.title} — Ramble"
 
+    @property
+    def show_excerpt_lede(self):
+        excerpt = " ".join((self.excerpt or "").split())
+        if not excerpt:
+            return False
+        body = " ".join((self.body or "").split())
+        return not body.startswith(excerpt)
+
     def get_section_display(self):
         if not self.section:
             return "Blog"
