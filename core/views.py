@@ -418,9 +418,6 @@ def _article_detail(request, slug, *, section):
             "post": post,
             "blog_section": section_obj,
             "nav_section": "blog",
-            "audience_sections": audience_sections(
-                exclude_slug=post.section or ""
-            ),
         },
     )
 

@@ -1105,7 +1105,7 @@ class BlogPostTests(TestCase):
         self.assertEqual(post.section, "surveyors")
         self.assertEqual(post.get_absolute_url(), "/surveyors/on-site-notes/")
 
-    def test_blog_and_posts_show_audience_sections(self):
+    def test_blog_index_shows_audience_sections_and_posts_do_not(self):
         BlogSection.objects.get_or_create(
             slug="celebrants",
             defaults={
@@ -1121,6 +1121,18 @@ class BlogPostTests(TestCase):
             is_published=True,
             published_at=timezone.now(),
         )
+        BlogSection.objects.get_or_create(
+            slug="estate-agents",
+            defaults={"name": "Estate agents", "lede": ""},
+        )
+        BlogPost.objects.create(
+            title="Dictation for estate agents",
+            slug="dictation-for-estate-agents-test",
+            section="estate-agents",
+            body="Talk after a viewing.",
+            is_published=True,
+            published_at=timezone.now(),
+        )
         blog = self.client.get(reverse("notes:blog"))
         self.assertContains(blog, "See how people are using it")
         self.assertContains(blog, "Celebrants")
@@ -1130,8 +1142,18 @@ class BlogPostTests(TestCase):
         )
 
         detail = self.client.get(self.published.get_absolute_url())
-        self.assertContains(detail, "See how people are using it")
-        self.assertContains(detail, "Celebrants")
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotContains(detail, "See how people are using it")
+        self.assertNotContains(detail, 'class="blog-audience"')
+
+        section_post = self.client.get("/celebrants/after-the-family-meeting/")
+        self.assertEqual(section_post.status_code, 200)
+        self.assertNotContains(section_post, "See how people are using it")
+        self.assertNotContains(section_post, 'class="blog-audience"')
+
+        section_index = self.client.get("/celebrants/")
+        self.assertContains(section_index, "See how people are using it")
+        self.assertContains(section_index, "Estate agents")
 
     def test_blog_list_paginates_all_published_posts(self):
         from core.views import BLOG_PAGE_SIZE
