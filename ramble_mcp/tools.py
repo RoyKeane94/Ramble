@@ -8,14 +8,19 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from accounts.forms import CrmContactForm
-from accounts.models import CrmContact, crm_contact_type_choices, ensure_crm_contact_type
-from accounts.views import (
+from accounts.crm_list import (
     CRM_CALL_CHOICES,
     CRM_LAST_CONTACTED_CHOICES,
     CRM_OPENED_CHOICES,
     CRM_SORT_CHOICES,
     CRM_SORT_DEFAULT,
-    _crm_queryset,
+    crm_queryset,
+)
+from accounts.models import (
+    CrmContact,
+    crm_contact_type_choices,
+    crm_contact_type_label_map,
+    ensure_crm_contact_type,
 )
 from core.forms import BlogPostForm
 from core.models import BlogPost, BlogSection
@@ -27,6 +32,15 @@ DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
 CRM_DEFAULT_LIMIT = 50
 CRM_MAX_LIMIT = 100
+CRM_BULK_MAX = 500
+CRM_BULK_EMAIL_MAX = 50
+CRM_EMAIL_FOLLOW_UP_DAYS_DEFAULT = 7
+CRM_EMAIL_STAGE_NO_REGRESS = frozenset(
+    {
+        CrmContact.Stage.REPLIED,
+        CrmContact.Stage.SIGNED_UP,
+    }
+)
 PREVIEW_CHARS = 240
 STARRED_ALBUM_NAMES = {"starred", "favourites", "favorites"}
 CRM_FIELDS = (
@@ -101,7 +115,11 @@ CRM_TOOL_NAMES = frozenset(
         "update_crm_contact",
         "delete_crm_contact",
         "bulk_delete_crm_contacts",
+        "bulk_update_crm_contacts",
         "log_crm_call",
+        "log_crm_email",
+        "log_crm_email_sent",
+        "bulk_log_crm_emails",
     }
 )
 BLOG_FIELDS = (
@@ -383,7 +401,9 @@ def get_crm_schema(user):
             "On update, pass only keys to change, or a fields object with many keys at once. "
             "Empty strings clear optional text and date fields. "
             "Use contact_type (slug) or contact_type_label to create a type on the fly. "
-            "log_crm_call marks today as a call and bumps stage like the CRM Log call button."
+            "log_crm_call / log_crm_email record calls and sends (exact body; no /signup/ rewrite). "
+            "bulk_update_crm_contacts: contact_ids, tracking_slugs, or filters + source; dry_run "
+            f"first. update_crm_contact: append_notes. Max bulk update {CRM_BULK_MAX}."
         ),
         "contact_fields": sorted(set(CRM_FIELDS) | {"starred"}),
         "outreach_email_fields": [
@@ -417,6 +437,9 @@ def get_crm_schema(user):
             for value, label in CrmContact.OutreachEmailStatus.choices
         ],
         "list_filters": {
+            "source": "Exact match on the source field.",
+            "min_contact_id": "Inclusive minimum contact id.",
+            "max_contact_id": "Inclusive maximum contact id.",
             "last_contacted": [value for value, _label in CRM_LAST_CONTACTED_CHOICES],
             "call": [value for value, _label in CRM_CALL_CHOICES],
             "opened": [value for value, _label in CRM_OPENED_CHOICES],
@@ -467,11 +490,12 @@ def list_crm_contacts(
     opened="",
     sort="",
     starred=None,
+    source="",
+    min_contact_id=None,
+    max_contact_id=None,
 ):
     """List outreach CRM contacts, optionally filtered and paged."""
     del user  # access checked by call_tool
-    from django.db.models import Q
-
     type_value = (contact_type or "").strip()
     if type_value:
         type_values = _crm_type_values()
@@ -493,55 +517,22 @@ def list_crm_contacts(
     opened_value = _crm_list_filter(opened, "opened", CRM_OPENED_CHOICES)
     sort_value = _crm_list_sort(sort)
 
-    contacts = _crm_queryset(
+    contacts = _crm_contacts_matching_filters(
+        query=query,
         contact_type=type_value,
         stage=stage_value,
+        follow_up_due_by=follow_up_due_by,
+        do_not_contact=do_not_contact,
+        outreach_email_status=outreach_email_status,
         last_contacted=last_contacted_value,
         call=call_value,
         opened=opened_value,
         sort=sort_value,
+        starred=starred,
+        source=source,
+        min_contact_id=min_contact_id,
+        max_contact_id=max_contact_id,
     )
-    q = (query or "").strip()
-    if q:
-        contacts = contacts.filter(
-            Q(first_name__icontains=q)
-            | Q(business_name__icontains=q)
-            | Q(contact_type__icontains=q)
-            | Q(region__icontains=q)
-            | Q(country__icontains=q)
-            | Q(website__icontains=q)
-            | Q(email__icontains=q)
-            | Q(phone__icontains=q)
-            | Q(email_source__icontains=q)
-            | Q(source__icontains=q)
-            | Q(personalisation_detail__icontains=q)
-            | Q(notes__icontains=q)
-            | Q(stage__icontains=q)
-            | Q(response__icontains=q)
-            | Q(response_reason__icontains=q)
-            | Q(outreach_email_subject__icontains=q)
-            | Q(outreach_email_body__icontains=q)
-            | Q(tracking_slug__icontains=q)
-        )
-    due_by = _parse_date_only(follow_up_due_by, "follow_up_due_by")
-    if due_by is not None:
-        contacts = contacts.filter(
-            next_follow_up_on__isnull=False,
-            next_follow_up_on__lte=due_by,
-        )
-    if do_not_contact is not None and do_not_contact != "":
-        contacts = contacts.filter(do_not_contact=_as_bool(do_not_contact, "do_not_contact"))
-    if starred is not None and starred != "":
-        contacts = contacts.filter(starred=_as_bool(starred, "starred"))
-    email_status = (outreach_email_status or "").strip()
-    if email_status:
-        if email_status not in CRM_EMAIL_STATUS_VALUES:
-            raise ToolError(
-                "outreach_email_status must be one of: "
-                + ", ".join(sorted(CRM_EMAIL_STATUS_VALUES))
-                + "."
-            )
-        contacts = contacts.filter(outreach_email_status=email_status)
     capped = _clamp_crm_limit(limit)
     start = _clamp_offset(offset)
     total = contacts.count()
@@ -672,9 +663,12 @@ def update_crm_contact(
     outreach_email_status=None,
     new_tracking_slug=None,
     starred=None,
+    notes_append="",
+    append_notes="",
 ):
     """Update fields on an existing CRM contact. Omit a field to leave it unchanged."""
     del user
+    notes_append = _crm_coalesce_notes_append(append_notes, notes_append)
     contact = _get_crm_contact(contact_id, tracking_slug)
     patch = _crm_merged_patch(
         fields,
@@ -704,29 +698,112 @@ def update_crm_contact(
         new_tracking_slug=new_tracking_slug,
         starred=starred,
     )
-    data = {field: getattr(contact, field) for field in CRM_FIELDS}
-    form_data, outreach, starred_value = _crm_patch_to_form_data(
-        patch, base=data, partial=True
+    return _serialize_crm_contact(
+        _crm_apply_patch_to_contact(contact, patch, notes_append=notes_append)
     )
-    form = CrmContactForm(form_data, instance=contact)
-    if not form.is_valid():
-        raise ToolError(_crm_form_error(form))
-    contact = form.save()
-    update_fields = []
-    if starred_value is not None:
-        contact.starred = _as_bool(starred_value, "starred")
-        update_fields.append("starred")
-    if update_fields:
-        update_fields.append("updated_at")
-        contact.save(update_fields=update_fields)
-    if outreach:
-        _apply_outreach_email(
-            contact,
-            subject=outreach.get("outreach_email_subject"),
-            body=outreach.get("outreach_email_body"),
-            status=outreach.get("outreach_email_status"),
+
+
+def bulk_update_crm_contacts(
+    user,
+    fields=None,
+    contact_ids=None,
+    tracking_slugs=None,
+    query="",
+    contact_type="",
+    stage="",
+    follow_up_due_by="",
+    do_not_contact=None,
+    outreach_email_status="",
+    last_contacted="",
+    call="",
+    opened="",
+    sort="",
+    starred=None,
+    source="",
+    min_contact_id=None,
+    max_contact_id=None,
+    notes_append="",
+    append_notes="",
+    max_updates=CRM_BULK_MAX,
+    dry_run=False,
+):
+    """Apply the same field patch to many contacts (ids, slugs, or list-style filters)."""
+    del user
+    dry_run = _as_bool(dry_run, "dry_run") if dry_run not in (None, "") else False
+    notes_append = _crm_coalesce_notes_append(append_notes, notes_append)
+    if fields is None or not isinstance(fields, dict) or not fields:
+        raise ToolError("fields must be a non-empty object.")
+    patch = _crm_merged_patch(fields)
+    contacts, resolve_failed = _crm_bulk_target_contacts(
+        contact_ids=contact_ids,
+        tracking_slugs=tracking_slugs,
+        query=query,
+        contact_type=contact_type,
+        stage=stage,
+        follow_up_due_by=follow_up_due_by,
+        do_not_contact=do_not_contact,
+        outreach_email_status=outreach_email_status,
+        last_contacted=last_contacted,
+        call=call,
+        opened=opened,
+        sort=sort,
+        starred=starred,
+        source=source,
+        min_contact_id=min_contact_id,
+        max_contact_id=max_contact_id,
+    )
+    cap = _clamp_bulk_max(max_updates)
+    matched_count = len(contacts) + len(resolve_failed)
+    if len(contacts) > cap and not dry_run:
+        raise ToolError(
+            f"Matched {len(contacts)} contacts; max bulk update is {cap}. "
+            "Narrow filters, pass contact_ids, raise max_updates, or dry_run=true first."
         )
-    return _serialize_crm_contact(contact)
+    would_skip = [row.id for row in contacts if row.do_not_contact]
+    would_update = [row.id for row in contacts if not row.do_not_contact]
+    if dry_run:
+        return {
+            "dry_run": True,
+            "matched_count": matched_count,
+            "would_update_count": len(would_update),
+            "skipped_count": len(would_skip),
+            "failed_count": len(resolve_failed),
+            "failed": resolve_failed,
+            "contact_ids": would_update[:100],
+            "skipped_ids": would_skip[:100],
+            "truncated": len(would_update) > 100 or len(would_skip) > 100,
+        }
+    if not contacts and not resolve_failed:
+        raise ToolError("No contacts matched.")
+    updated_ids = []
+    skipped_ids = []
+    failed = list(resolve_failed)
+    sample = []
+    for contact in contacts:
+        if contact.do_not_contact:
+            skipped_ids.append(contact.id)
+            continue
+        try:
+            _crm_apply_patch_to_contact(
+                contact, dict(patch), notes_append=notes_append
+            )
+        except ToolError as exc:
+            failed.append({"contact_id": contact.id, "error": str(exc)})
+            continue
+        updated_ids.append(contact.id)
+        if len(sample) < 5:
+            sample.append(_serialize_crm_contact(contact))
+    return {
+        "dry_run": False,
+        "matched_count": matched_count,
+        "updated_count": len(updated_ids),
+        "skipped_count": len(skipped_ids),
+        "failed_count": len(failed),
+        "updated_ids": updated_ids,
+        "skipped_ids": skipped_ids,
+        "failed": failed,
+        "sample_contacts": sample,
+    }
 
 
 def delete_crm_contact(user, contact_id=None, tracking_slug=""):
@@ -803,6 +880,90 @@ def log_crm_call(user, contact_id=None, tracking_slug="", notes_append=""):
     return _serialize_crm_contact(contact)
 
 
+def log_crm_email(
+    user,
+    contact_id=None,
+    tracking_slug="",
+    subject="",
+    body="",
+    sent_at="",
+    message_id="",
+    follow_up_days=CRM_EMAIL_FOLLOW_UP_DAYS_DEFAULT,
+):
+    """Record outreach email sent (exact body; no /signup/ link rewrite)."""
+    del user
+    contact = _get_crm_contact(contact_id, tracking_slug)
+    return _serialize_crm_contact(
+        _apply_log_crm_email(
+            contact,
+            subject=subject,
+            body=body,
+            sent_at=sent_at,
+            message_id=message_id,
+            follow_up_days=follow_up_days,
+        )
+    )
+
+
+def log_crm_email_sent(user, **kwargs):
+    """Backward-compatible alias for log_crm_email."""
+    return log_crm_email(user, **kwargs)
+
+
+def bulk_log_crm_emails(user, emails=None):
+    """Log several sent outreach emails in one call (e.g. a batch of ~20)."""
+    del user
+    if emails is None or not isinstance(emails, list) or not emails:
+        raise ToolError("emails must be a non-empty array of send records.")
+    if len(emails) > CRM_BULK_EMAIL_MAX:
+        raise ToolError(
+            f"At most {CRM_BULK_EMAIL_MAX} emails per call (got {len(emails)})."
+        )
+    updated_ids = []
+    skipped_ids = []
+    failed = []
+    sample = []
+    for index, entry in enumerate(emails):
+        if not isinstance(entry, dict):
+            failed.append({"index": index, "error": "Each email entry must be an object."})
+            continue
+        try:
+            contact = _get_crm_contact(
+                entry.get("contact_id"),
+                entry.get("tracking_slug") or "",
+            )
+        except ToolError as exc:
+            failed.append({"index": index, "error": str(exc)})
+            continue
+        if contact.do_not_contact:
+            skipped_ids.append(contact.id)
+            continue
+        try:
+            _apply_log_crm_email(
+                contact,
+                subject=entry.get("subject") or "",
+                body=entry.get("body") or "",
+                sent_at=entry.get("sent_at") or "",
+                message_id=entry.get("message_id") or "",
+                follow_up_days=entry.get("follow_up_days", CRM_EMAIL_FOLLOW_UP_DAYS_DEFAULT),
+            )
+        except ToolError as exc:
+            failed.append({"contact_id": contact.id, "index": index, "error": str(exc)})
+            continue
+        updated_ids.append(contact.id)
+        if len(sample) < 5:
+            sample.append(_serialize_crm_contact(contact))
+    return {
+        "updated_count": len(updated_ids),
+        "skipped_count": len(skipped_ids),
+        "failed_count": len(failed),
+        "updated_ids": updated_ids,
+        "skipped_ids": skipped_ids,
+        "failed": failed,
+        "sample_contacts": sample,
+    }
+
+
 def save_take_ready_webhook(user, url, key):
     """Store this account's Grok Bot webhook so Ramble can ping on new takes."""
     cleaned_url = (url or "").strip()
@@ -869,7 +1030,11 @@ def call_tool(user, name, arguments, auth_method="oauth", surface="claude"):
         "update_crm_contact": update_crm_contact,
         "delete_crm_contact": delete_crm_contact,
         "bulk_delete_crm_contacts": bulk_delete_crm_contacts,
+        "bulk_update_crm_contacts": bulk_update_crm_contacts,
         "log_crm_call": log_crm_call,
+        "log_crm_email": log_crm_email,
+        "log_crm_email_sent": log_crm_email_sent,
+        "bulk_log_crm_emails": bulk_log_crm_emails,
         "list_blog_drafts": list_blog_drafts,
         "get_blog_draft": get_blog_draft,
         "create_blog_draft": create_blog_draft,
@@ -1403,7 +1568,7 @@ def _crm_tool_definitions():
             "description": (
                 "List Ramble CRM outreach contacts (same as /crm/). "
                 "Optional query matches name, business, email, phone, source, notes, stage, and slug. "
-                "Filters match the /crm/ dashboard (type, stage, last contacted, call, opened, sort, starred). "
+                "Filters match the /crm/ dashboard plus exact source and min/max contact id. "
                 "Use offset/limit to page. "
                 "Pass follow_up_due_by (YYYY-MM-DD) for contacts due a follow-up on or before that date."
             ),
@@ -1411,6 +1576,12 @@ def _crm_tool_definitions():
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "description": "Optional search text."},
+                    "source": {
+                        "type": "string",
+                        "description": "Exact match on the source field.",
+                    },
+                    "min_contact_id": {"type": "integer"},
+                    "max_contact_id": {"type": "integer"},
                     "contact_type": {
                         "type": "string",
                         "description": "Filter to one contact type slug.",
@@ -1478,12 +1649,24 @@ def _crm_tool_definitions():
             "description": (
                 "Update a CRM contact. Identify with contact_id or tracking_slug. "
                 "Pass only fields to change, or a fields object with many keys. "
+                "Use notes_append to add a line without replacing notes. "
                 "Use new_tracking_slug to rename the slug. "
                 "Pass empty strings for optional text/date fields to clear them."
             ),
             "inputSchema": {
                 "type": "object",
-                "properties": {**update_props, "fields": contact_props["fields"]},
+                "properties": {
+                    **update_props,
+                    "fields": contact_props["fields"],
+                    "notes_append": {
+                        "type": "string",
+                        "description": "Text appended to notes (does not replace notes).",
+                    },
+                    "append_notes": {
+                        "type": "string",
+                        "description": "Alias for notes_append.",
+                    },
+                },
             },
             "annotations": {
                 "readOnlyHint": False,
@@ -1550,6 +1733,130 @@ def _crm_tool_definitions():
                 "destructiveHint": False,
             },
         },
+        {
+            "name": "log_crm_email",
+            "description": (
+                "Record outreach email sent: last contacted (default today), email channel, "
+                "stage emailed (never downgrades replied/signed_up), follow-up from follow_up_days "
+                f"(default {CRM_EMAIL_FOLLOW_UP_DAYS_DEFAULT}), subject/body stored exactly, "
+                "status approved. Adds a timestamped notes line (optional message_id). "
+                "Does not rewrite the body with the /signup/?ref= link."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    **id_props,
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"},
+                    "sent_at": {
+                        "type": "string",
+                        "description": "When sent: YYYY-MM-DD or ISO datetime (default now).",
+                    },
+                    "message_id": {
+                        "type": "string",
+                        "description": "Optional provider id (e.g. Zoho message id) for the notes line.",
+                    },
+                    "follow_up_days": {
+                        "type": "integer",
+                        "description": f"Days after sent_at for next_follow_up_on (default {CRM_EMAIL_FOLLOW_UP_DAYS_DEFAULT}; 0 clears).",
+                    },
+                },
+            },
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": False,
+                "destructiveHint": False,
+            },
+        },
+        {
+            "name": "bulk_log_crm_emails",
+            "description": (
+                f"Log up to {CRM_BULK_EMAIL_MAX} sent emails in one call. Each entry uses the same "
+                "fields as log_crm_email (contact_id or tracking_slug plus subject, body, etc.)."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "emails": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                **id_props,
+                                "subject": {"type": "string"},
+                                "body": {"type": "string"},
+                                "sent_at": {"type": "string"},
+                                "message_id": {"type": "string"},
+                                "follow_up_days": {"type": "integer"},
+                            },
+                        },
+                    }
+                },
+                "required": ["emails"],
+            },
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": False,
+                "destructiveHint": False,
+            },
+        },
+        {
+            "name": "bulk_update_crm_contacts",
+            "description": (
+                "Apply the same field patch to many contacts. Pass contact_ids and/or "
+                "tracking_slugs, or list_crm_contacts filters (including source and id range). "
+                f"Use dry_run=true to see match counts first. Max {CRM_BULK_MAX} updates per call. "
+                "Skips do-not-contact contacts; per-row validation failures are listed in failed."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "fields": contact_props["fields"],
+                    "dry_run": {
+                        "type": "boolean",
+                        "description": "If true, only return match counts and sample ids.",
+                    },
+                    "contact_ids": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "Update these ids (with tracking_slugs, ignores filters).",
+                    },
+                    "tracking_slugs": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Update these slugs (with contact_ids, ignores filters).",
+                    },
+                    "notes_append": {"type": "string"},
+                    "append_notes": {"type": "string", "description": "Alias for notes_append."},
+                    "max_updates": {
+                        "type": "integer",
+                        "description": f"Safety cap (default {CRM_BULK_MAX}, max {CRM_BULK_MAX}).",
+                    },
+                    "query": {"type": "string"},
+                    "source": {
+                        "type": "string",
+                        "description": "Exact source field match (e.g. Guild of Property Professionals).",
+                    },
+                    "min_contact_id": {"type": "integer"},
+                    "max_contact_id": {"type": "integer"},
+                    "contact_type": {"type": "string"},
+                    "stage": {"type": "string", "enum": stage_enum},
+                    "follow_up_due_by": {"type": "string"},
+                    "do_not_contact": {"type": "boolean"},
+                    "outreach_email_status": {
+                        "type": "string",
+                        "enum": sorted(CRM_EMAIL_STATUS_VALUES),
+                    },
+                    **list_filter_props,
+                },
+                "required": ["fields"],
+            },
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": True,
+                "destructiveHint": False,
+            },
+        },
     ]
 
 
@@ -1565,6 +1872,9 @@ def _kwargs_for(handler, args):
             kwargs[key] = value
     if "take_id" in accepted and "take_id" not in kwargs and args.get("id"):
         kwargs["take_id"] = args["id"]
+    if "append_notes" in args and "append_notes" in accepted:
+        if args.get("append_notes") not in (None, "") and not kwargs.get("append_notes"):
+            kwargs["append_notes"] = args["append_notes"]
     return kwargs
 
 
@@ -1829,6 +2139,16 @@ def _clamp_crm_limit(value):
     return max(1, min(number, CRM_MAX_LIMIT))
 
 
+def _clamp_bulk_max(value):
+    if value in (None, ""):
+        return CRM_BULK_MAX
+    try:
+        number = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ToolError("max_updates must be an integer.") from exc
+    return max(1, min(number, CRM_BULK_MAX))
+
+
 def _clamp_offset(value):
     if value is None or value == "":
         return 0
@@ -1905,13 +2225,16 @@ def _get_crm_contact(contact_id=None, tracking_slug=""):
 
 
 def _serialize_crm_contact(contact):
+    type_labels = crm_contact_type_label_map()
     return {
         "id": contact.id,
         "first_name": contact.first_name,
         "business_name": contact.business_name,
         "contact_type": contact.contact_type,
         "contact_type_label": (
-            contact.get_contact_type_display() if contact.contact_type else ""
+            type_labels.get(contact.contact_type, contact.contact_type)
+            if contact.contact_type
+            else ""
         ),
         "region": contact.region,
         "country": contact.country,
@@ -2033,7 +2356,366 @@ def _crm_form_error(form):
     return "; ".join(parts) or "Invalid CRM contact."
 
 
-def _apply_outreach_email(contact, subject=None, body=None, status=None):
+def _crm_coalesce_notes_append(append_notes="", notes_append=""):
+    first = (append_notes or "").strip() if append_notes is not None else ""
+    second = (notes_append or "").strip() if notes_append is not None else ""
+    if first and second:
+        return f"{first}\n{second}"
+    return first or second
+
+
+def _crm_append_notes(contact, text):
+    extra = (text or "").strip()
+    if not extra:
+        return False
+    existing = (contact.notes or "").strip()
+    contact.notes = f"{existing}\n\n{extra}".strip() if existing else extra
+    return True
+
+
+def _crm_parse_sent_at(value):
+    if value in (None, ""):
+        now = timezone.now()
+        return now, timezone.localdate()
+    raw = str(value).strip()
+    parsed = parse_datetime(raw)
+    if parsed is not None:
+        if timezone.is_naive(parsed):
+            parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+        return parsed, timezone.localtime(parsed).date()
+    day = parse_date(raw)
+    if day is not None:
+        when = timezone.make_aware(
+            datetime.combine(day, time.min),
+            timezone.get_current_timezone(),
+        )
+        return when, day
+    raise ToolError("sent_at must be YYYY-MM-DD or an ISO datetime.")
+
+
+def _crm_email_log_note_line(sent_at, message_id=""):
+    when = timezone.localtime(sent_at) if timezone.is_aware(sent_at) else sent_at
+    stamp = when.strftime("%Y-%m-%d %H:%M:%S")
+    mid = (message_id or "").strip()
+    suffix = f" ({mid})" if mid else ""
+    return f"{stamp}: outreach email sent{suffix}."
+
+
+def _crm_clamp_follow_up_days(value):
+    if value in (None, ""):
+        return CRM_EMAIL_FOLLOW_UP_DAYS_DEFAULT
+    try:
+        days = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ToolError("follow_up_days must be an integer.") from exc
+    return max(0, min(days, 366))
+
+
+def _crm_set_stage_emailed(contact):
+    if contact.stage in CRM_EMAIL_STAGE_NO_REGRESS:
+        return
+    contact.stage = CrmContact.Stage.EMAILED
+
+
+def _apply_log_crm_email(
+    contact,
+    *,
+    subject="",
+    body="",
+    sent_at="",
+    message_id="",
+    follow_up_days=CRM_EMAIL_FOLLOW_UP_DAYS_DEFAULT,
+):
+    sent_dt, sent_date = _crm_parse_sent_at(sent_at)
+    days = _crm_clamp_follow_up_days(follow_up_days)
+    contact.last_contacted_on = sent_date
+    contact.last_contacted_channel = CrmContact.ContactChannel.EMAIL
+    _crm_set_stage_emailed(contact)
+    contact.next_follow_up_on = (
+        sent_date + timedelta(days=days) if days else None
+    )
+    contact.outreach_email_subject = (subject or "").strip()
+    contact.outreach_email_body = (body or "").strip()
+    contact.outreach_email_status = CrmContact.OutreachEmailStatus.APPROVED
+    _crm_append_notes(contact, _crm_email_log_note_line(sent_dt, message_id))
+    contact.save(
+        update_fields=[
+            "last_contacted_on",
+            "last_contacted_channel",
+            "stage",
+            "next_follow_up_on",
+            "outreach_email_subject",
+            "outreach_email_body",
+            "outreach_email_status",
+            "notes",
+            "updated_at",
+        ]
+    )
+    return contact
+
+
+def _crm_has_bulk_narrowing_filter(
+    query="",
+    contact_type="",
+    stage="",
+    follow_up_due_by="",
+    outreach_email_status="",
+    last_contacted="",
+    call="",
+    opened="",
+    starred=None,
+    source="",
+    min_contact_id=None,
+    max_contact_id=None,
+):
+    if (query or "").strip():
+        return True
+    if (contact_type or "").strip() or (stage or "").strip():
+        return True
+    if (source or "").strip():
+        return True
+    if (follow_up_due_by or "").strip() or (outreach_email_status or "").strip():
+        return True
+    if (last_contacted or "").strip() or (call or "").strip() or (opened or "").strip():
+        return True
+    if starred is not None and starred != "":
+        return True
+    if min_contact_id not in (None, "") or max_contact_id not in (None, ""):
+        return True
+    return False
+
+
+def _crm_bulk_target_contacts(
+    contact_ids=None,
+    tracking_slugs=None,
+    query="",
+    contact_type="",
+    stage="",
+    follow_up_due_by="",
+    do_not_contact=None,
+    outreach_email_status="",
+    last_contacted="",
+    call="",
+    opened="",
+    sort="",
+    starred=None,
+    source="",
+    min_contact_id=None,
+    max_contact_id=None,
+):
+    failed = []
+    ids = contact_ids if contact_ids is not None else []
+    slugs = tracking_slugs if tracking_slugs is not None else []
+    use_ids = bool(ids) or bool(slugs)
+    if use_ids:
+        if ids and not isinstance(ids, list):
+            raise ToolError("contact_ids must be an array of integers.")
+        if slugs and not isinstance(slugs, list):
+            raise ToolError("tracking_slugs must be an array of strings.")
+        pks = set()
+        for raw in ids:
+            try:
+                pks.add(int(raw))
+            except (TypeError, ValueError) as exc:
+                raise ToolError("contact_ids must contain integers only.") from exc
+        for raw in slugs:
+            slug = (raw or "").strip()
+            if not slug:
+                continue
+            pk = (
+                CrmContact.objects.filter(tracking_slug=slug)
+                .values_list("pk", flat=True)
+                .first()
+            )
+            if pk is None:
+                failed.append({"tracking_slug": slug, "error": f"No CRM contact with tracking_slug {slug!r}."})
+            else:
+                pks.add(pk)
+        if ids:
+            id_list = [int(raw) for raw in ids]
+            found_ids = set(
+                CrmContact.objects.filter(pk__in=id_list).values_list("pk", flat=True)
+            )
+            for pk in id_list:
+                if pk not in found_ids:
+                    failed.append(
+                        {"contact_id": pk, "error": f"No CRM contact with id {pk}."}
+                    )
+        contacts = list(CrmContact.objects.filter(pk__in=pks).order_by("id"))
+        return contacts, failed
+    if not _crm_has_bulk_narrowing_filter(
+        query=query,
+        contact_type=contact_type,
+        stage=stage,
+        follow_up_due_by=follow_up_due_by,
+        outreach_email_status=outreach_email_status,
+        last_contacted=last_contacted,
+        call=call,
+        opened=opened,
+        starred=starred,
+        source=source,
+        min_contact_id=min_contact_id,
+        max_contact_id=max_contact_id,
+    ):
+        raise ToolError(
+            "Pass contact_ids, tracking_slugs, or at least one filter (e.g. source, query, contact_type, id range)."
+        )
+    contacts = list(
+        _crm_contacts_matching_filters(
+            query=query,
+            contact_type=contact_type,
+            stage=stage,
+            follow_up_due_by=follow_up_due_by,
+            do_not_contact=do_not_contact,
+            outreach_email_status=outreach_email_status,
+            last_contacted=last_contacted,
+            call=call,
+            opened=opened,
+            sort=sort,
+            starred=starred,
+            source=source,
+            min_contact_id=min_contact_id,
+            max_contact_id=max_contact_id,
+        )
+    )
+    return contacts, failed
+
+
+def _crm_apply_patch_to_contact(contact, patch, notes_append="", embed_tracking=True):
+    data = {field: getattr(contact, field) for field in CRM_FIELDS}
+    form_data, outreach, starred_value = _crm_patch_to_form_data(
+        patch, base=data, partial=True
+    )
+    form = CrmContactForm(form_data, instance=contact)
+    if not form.is_valid():
+        raise ToolError(_crm_form_error(form))
+    contact = form.save()
+    update_fields = []
+    if starred_value is not None:
+        contact.starred = _as_bool(starred_value, "starred")
+        update_fields.append("starred")
+    if _crm_append_notes(contact, notes_append):
+        update_fields.append("notes")
+    if update_fields:
+        update_fields.append("updated_at")
+        contact.save(update_fields=sorted(set(update_fields)))
+    if outreach:
+        _apply_outreach_email(
+            contact,
+            subject=outreach.get("outreach_email_subject"),
+            body=outreach.get("outreach_email_body"),
+            status=outreach.get("outreach_email_status"),
+            embed_tracking=embed_tracking,
+        )
+    return contact
+
+
+def _crm_contacts_matching_filters(
+    query="",
+    contact_type="",
+    stage="",
+    follow_up_due_by="",
+    do_not_contact=None,
+    outreach_email_status="",
+    last_contacted="",
+    call="",
+    opened="",
+    sort="",
+    starred=None,
+    source="",
+    min_contact_id=None,
+    max_contact_id=None,
+):
+    from django.db.models import Q
+
+    type_value = (contact_type or "").strip()
+    stage_value = (stage or "").strip()
+    if stage_value and stage_value not in CRM_STAGE_VALUES:
+        raise ToolError(
+            "stage must be one of: " + ", ".join(sorted(CRM_STAGE_VALUES)) + "."
+        )
+    last_contacted_value = _crm_list_filter(
+        last_contacted, "last_contacted", CRM_LAST_CONTACTED_CHOICES
+    )
+    call_value = _crm_list_filter(call, "call", CRM_CALL_CHOICES)
+    opened_value = _crm_list_filter(opened, "opened", CRM_OPENED_CHOICES)
+    sort_value = _crm_list_sort(sort)
+
+    contacts = crm_queryset(
+        contact_type=type_value,
+        stage=stage_value,
+        last_contacted=last_contacted_value,
+        call=call_value,
+        opened=opened_value,
+        sort=sort_value,
+    )
+    q = (query or "").strip()
+    if q:
+        contacts = contacts.filter(
+            Q(first_name__icontains=q)
+            | Q(business_name__icontains=q)
+            | Q(contact_type__icontains=q)
+            | Q(region__icontains=q)
+            | Q(country__icontains=q)
+            | Q(website__icontains=q)
+            | Q(email__icontains=q)
+            | Q(phone__icontains=q)
+            | Q(email_source__icontains=q)
+            | Q(source__icontains=q)
+            | Q(personalisation_detail__icontains=q)
+            | Q(notes__icontains=q)
+            | Q(stage__icontains=q)
+            | Q(response__icontains=q)
+            | Q(response_reason__icontains=q)
+            | Q(outreach_email_subject__icontains=q)
+            | Q(outreach_email_body__icontains=q)
+            | Q(tracking_slug__icontains=q)
+        )
+    due_by = _parse_date_only(follow_up_due_by, "follow_up_due_by")
+    if due_by is not None:
+        contacts = contacts.filter(
+            next_follow_up_on__isnull=False,
+            next_follow_up_on__lte=due_by,
+        )
+    if do_not_contact is not None and do_not_contact != "":
+        contacts = contacts.filter(do_not_contact=_as_bool(do_not_contact, "do_not_contact"))
+    if starred is not None and starred != "":
+        contacts = contacts.filter(starred=_as_bool(starred, "starred"))
+    email_status = (outreach_email_status or "").strip()
+    if email_status:
+        if email_status not in CRM_EMAIL_STATUS_VALUES:
+            raise ToolError(
+                "outreach_email_status must be one of: "
+                + ", ".join(sorted(CRM_EMAIL_STATUS_VALUES))
+                + "."
+            )
+        contacts = contacts.filter(outreach_email_status=email_status)
+    source_value = (source or "").strip()
+    if source_value:
+        contacts = contacts.filter(source=source_value)
+    min_id = _crm_optional_int(min_contact_id, "min_contact_id")
+    max_id = _crm_optional_int(max_contact_id, "max_contact_id")
+    if min_id is not None:
+        contacts = contacts.filter(pk__gte=min_id)
+    if max_id is not None:
+        contacts = contacts.filter(pk__lte=max_id)
+    if min_id is not None and max_id is not None and min_id > max_id:
+        raise ToolError("min_contact_id cannot be greater than max_contact_id.")
+    return contacts
+
+
+def _crm_optional_int(value, param):
+    if value in (None, ""):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise ToolError(f"{param} must be an integer.") from exc
+
+
+def _apply_outreach_email(
+    contact, subject=None, body=None, status=None, embed_tracking=True
+):
     update_fields = []
     if subject is not None:
         contact.outreach_email_subject = (subject or "").strip()
@@ -2057,7 +2739,7 @@ def _apply_outreach_email(contact, subject=None, body=None, status=None):
         else:
             contact.outreach_email_status = ""
         update_fields.append("outreach_email_status")
-    if contact.ensure_tracking_url_in_body():
+    if embed_tracking and contact.ensure_tracking_url_in_body():
         if "outreach_email_body" not in update_fields:
             update_fields.append("outreach_email_body")
     if not update_fields:

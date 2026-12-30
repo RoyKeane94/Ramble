@@ -559,6 +559,69 @@ class McpTests(TestCase):
         self.assertIn("stage_values", schema)
         self.assertIn("starred", schema["contact_fields"])
 
+        bulk = self.call(
+            "bulk_update_crm_contacts",
+            {
+                "contact_ids": [contact_id],
+                "fields": {"region": "Bulkshire"},
+                "notes_append": "Bulk note",
+            },
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertEqual(bulk["updated_count"], 1)
+        self.assertEqual(bulk["sample_contacts"][0]["region"], "Bulkshire")
+
+        emailed = self.call(
+            "log_crm_email",
+            {
+                "contact_id": contact_id,
+                "subject": "Guild intro",
+                "body": "Plain body without tracking.",
+                "message_id": "Zoho-123",
+                "follow_up_days": 7,
+            },
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertEqual(emailed["outreach_email_body"], "Plain body without tracking.")
+        self.assertNotIn("/signup/", emailed["outreach_email_body"])
+        self.assertEqual(emailed["last_contacted_channel"], "email")
+        self.assertIn("outreach email sent", emailed["notes"])
+        self.assertIn("Zoho-123", emailed["notes"])
+        self.assertIn("Bulk note", emailed["notes"])
+
+        contact_id_2 = self.call(
+            "create_crm_contact",
+            {
+                "first_name": "Bulk",
+                "business_name": "Bulk Test",
+                "email": "bulk2@example.com",
+                "stage": "replied",
+            },
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]["id"]
+        stayed = self.call(
+            "log_crm_email",
+            {"contact_id": contact_id_2, "subject": "Hi", "body": "x"},
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertEqual(stayed["stage"], "replied")
+
+        dry = self.call(
+            "bulk_update_crm_contacts",
+            {
+                "dry_run": True,
+                "source": "Google Maps",
+                "fields": {"contact_type": "celebrant"},
+            },
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertTrue(dry["dry_run"])
+
         deleted = self.call(
             "delete_crm_contact",
             {"contact_id": contact_id},
