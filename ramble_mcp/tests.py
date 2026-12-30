@@ -377,10 +377,13 @@ class McpTests(TestCase):
                 "result"
             ]["tools"]
         ]
+        self.assertIn("get_crm_schema", names)
         self.assertIn("list_crm_contacts", names)
         self.assertIn("create_crm_contact", names)
         self.assertIn("update_crm_contact", names)
         self.assertIn("delete_crm_contact", names)
+        self.assertIn("bulk_delete_crm_contacts", names)
+        self.assertIn("log_crm_call", names)
 
         created = self.call(
             "create_crm_contact",
@@ -505,6 +508,56 @@ class McpTests(TestCase):
         )["structuredContent"]
         self.assertEqual(fetched["email"], "ada@example.com")
         self.assertEqual(fetched["phone"], "020 7946 0958")
+
+        starred = self.call(
+            "update_crm_contact",
+            {"contact_id": contact_id, "starred": True},
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertTrue(starred["starred"])
+
+        patched = self.call(
+            "update_crm_contact",
+            {
+                "contact_id": contact_id,
+                "fields": {
+                    "region": "Surrey",
+                    "notes": "Patched via fields",
+                },
+            },
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertEqual(patched["region"], "Surrey")
+        self.assertEqual(patched["notes"], "Patched via fields")
+
+        called = self.call(
+            "log_crm_call",
+            {"contact_id": contact_id, "notes_append": "Left voicemail"},
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertEqual(called["last_contacted_channel"], "call")
+        self.assertEqual(called["stage"], "called")
+        self.assertIn("Left voicemail", called["notes"])
+
+        type_row = self.call(
+            "create_crm_contact_type",
+            {"label": "Estate Agent"},
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertEqual(type_row["slug"], "estate-agent")
+
+        schema = self.call(
+            "get_crm_schema",
+            {},
+            token=token,
+            path="/mcp/grok",
+        )["structuredContent"]
+        self.assertIn("stage_values", schema)
+        self.assertIn("starred", schema["contact_fields"])
 
         deleted = self.call(
             "delete_crm_contact",

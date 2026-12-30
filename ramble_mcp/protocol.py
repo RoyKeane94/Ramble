@@ -31,14 +31,15 @@ WEBHOOK_INSTRUCTIONS = (
     "Use get_take_ready_webhook_status / clear_take_ready_webhook to check or remove it."
 )
 CRM_INSTRUCTIONS = (
-    " You also have Ramble CRM tools for outreach contacts: "
-    "list_crm_contacts, get_crm_contact, create_crm_contact, update_crm_contact, delete_crm_contact. "
-    "These manage the same contacts as the /crm/ dashboard (superuser only). "
-    "Contacts include phone, stage, last contacted (date + channel), next follow-up, "
-    "do_not_contact, notes, source, and outreach email drafts "
-    "(outreach_email_subject/body/status: draft or approved; tracking_url is auto-embedded; "
-    "outreach_email_opened after 3s on the tracking link). "
-    "Page list_crm_contacts with offset/limit; use follow_up_due_by for the daily due list."
+    " You also have Ramble CRM tools (superuser only; same data as /crm/). "
+    "Start with get_crm_schema for field names and allowed values. "
+    "Read: list_crm_contacts (dashboard filters + paging), get_crm_contact. "
+    "Write: create_crm_contact, update_crm_contact (pass a fields map to change many columns at once), "
+    "delete_crm_contact, bulk_delete_crm_contacts, log_crm_call. "
+    "Types: list_crm_contact_types, create_crm_contact_type, or contact_type_label on create/update. "
+    "Contacts support starred, phone, stage, last contacted, follow-up, do_not_contact, notes, source, "
+    "and outreach email drafts (draft/approved; tracking_url auto-embedded). "
+    "Use follow_up_due_by on list for the daily due list."
 )
 BLOG_INSTRUCTIONS = (
     " You can write blog drafts for the Ramble site: "

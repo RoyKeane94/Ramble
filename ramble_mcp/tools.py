@@ -8,7 +8,15 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from accounts.forms import CrmContactForm
-from accounts.models import CrmContact
+from accounts.models import CrmContact, crm_contact_type_choices, ensure_crm_contact_type
+from accounts.views import (
+    CRM_CALL_CHOICES,
+    CRM_LAST_CONTACTED_CHOICES,
+    CRM_OPENED_CHOICES,
+    CRM_SORT_CHOICES,
+    CRM_SORT_DEFAULT,
+    _crm_queryset,
+)
 from core.forms import BlogPostForm
 from core.models import BlogPost, BlogSection
 from core.public_urls import public_absolute_url
@@ -52,13 +60,48 @@ def _crm_type_values():
 CRM_EMAIL_STATUS_VALUES = {
     value for value, _label in CrmContact.OutreachEmailStatus.choices
 }
+CRM_PATCH_FIELDS = frozenset(
+    {
+        "first_name",
+        "business_name",
+        "contact_type",
+        "contact_type_label",
+        "region",
+        "country",
+        "website",
+        "email",
+        "phone",
+        "email_source",
+        "source",
+        "personalisation_detail",
+        "notes",
+        "stage",
+        "last_contacted_on",
+        "last_contacted_channel",
+        "next_follow_up_on",
+        "do_not_contact",
+        "response",
+        "response_reason",
+        "outreach_email_subject",
+        "outreach_email_body",
+        "outreach_email_status",
+        "tracking_slug",
+        "new_tracking_slug",
+        "starred",
+    }
+)
 CRM_TOOL_NAMES = frozenset(
     {
+        "get_crm_schema",
+        "list_crm_contact_types",
+        "create_crm_contact_type",
         "list_crm_contacts",
         "get_crm_contact",
         "create_crm_contact",
         "update_crm_contact",
         "delete_crm_contact",
+        "bulk_delete_crm_contacts",
+        "log_crm_call",
     }
 )
 BLOG_FIELDS = (
@@ -328,6 +371,87 @@ def update_blog_draft(
     return _serialize_blog_post(form.save())
 
 
+def get_crm_schema(user):
+    """Field names, allowed values, and list filters for the Ramble CRM (same as /crm/)."""
+    del user
+    types = [
+        {"slug": slug, "label": label} for slug, label in crm_contact_type_choices()
+    ]
+    return {
+        "hint": (
+            "Use create_crm_contact / update_crm_contact for full records. "
+            "On update, pass only keys to change, or a fields object with many keys at once. "
+            "Empty strings clear optional text and date fields. "
+            "Use contact_type (slug) or contact_type_label to create a type on the fly. "
+            "log_crm_call marks today as a call and bumps stage like the CRM Log call button."
+        ),
+        "contact_fields": sorted(set(CRM_FIELDS) | {"starred"}),
+        "outreach_email_fields": [
+            "outreach_email_subject",
+            "outreach_email_body",
+            "outreach_email_status",
+        ],
+        "read_only_fields": [
+            "id",
+            "contact_type_label",
+            "stage_label",
+            "tracking_url",
+            "outreach_email_opened",
+            "outreach_email_opened_at",
+            "created_at",
+            "updated_at",
+        ],
+        "contact_types": types,
+        "stage_values": [
+            {"value": value, "label": label} for value, label in CrmContact.Stage.choices
+        ],
+        "response_values": [
+            {"value": value, "label": label} for value, label in CrmContact.Response.choices
+        ],
+        "last_contacted_channel_values": [
+            {"value": value, "label": label}
+            for value, label in CrmContact.ContactChannel.choices
+        ],
+        "outreach_email_status_values": [
+            {"value": value, "label": label}
+            for value, label in CrmContact.OutreachEmailStatus.choices
+        ],
+        "list_filters": {
+            "last_contacted": [value for value, _label in CRM_LAST_CONTACTED_CHOICES],
+            "call": [value for value, _label in CRM_CALL_CHOICES],
+            "opened": [value for value, _label in CRM_OPENED_CHOICES],
+            "sort": [value for value, _label in CRM_SORT_CHOICES],
+            "sort_default": CRM_SORT_DEFAULT,
+        },
+        "patch_fields": sorted(CRM_PATCH_FIELDS),
+    }
+
+
+def list_crm_contact_types(user):
+    """List CRM contact type slugs and labels (same types as /crm/)."""
+    del user
+    return {
+        "types": [
+            {"slug": slug, "label": label} for slug, label in crm_contact_type_choices()
+        ]
+    }
+
+
+def create_crm_contact_type(user, label=""):
+    """Create a CRM contact type by display name; returns slug and label."""
+    del user
+    cleaned = (label or "").strip()
+    if not cleaned:
+        raise ToolError("label is required.")
+    if len(cleaned) > 120:
+        raise ToolError("label is too long (120 characters max).")
+    try:
+        contact_type = ensure_crm_contact_type(cleaned)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    return {"slug": contact_type.slug, "label": contact_type.label}
+
+
 def list_crm_contacts(
     user,
     query="",
@@ -338,12 +462,45 @@ def list_crm_contacts(
     follow_up_due_by="",
     do_not_contact=None,
     outreach_email_status="",
+    last_contacted="",
+    call="",
+    opened="",
+    sort="",
+    starred=None,
 ):
     """List outreach CRM contacts, optionally filtered and paged."""
     del user  # access checked by call_tool
     from django.db.models import Q
 
-    contacts = CrmContact.objects.all()
+    type_value = (contact_type or "").strip()
+    if type_value:
+        type_values = _crm_type_values()
+        if type_value not in type_values:
+            raise ToolError(
+                "contact_type must be one of: "
+                + ", ".join(sorted(type_values))
+                + " (or use create_crm_contact_type)."
+            )
+    stage_value = (stage or "").strip()
+    if stage_value and stage_value not in CRM_STAGE_VALUES:
+        raise ToolError(
+            "stage must be one of: " + ", ".join(sorted(CRM_STAGE_VALUES)) + "."
+        )
+    last_contacted_value = _crm_list_filter(
+        last_contacted, "last_contacted", CRM_LAST_CONTACTED_CHOICES
+    )
+    call_value = _crm_list_filter(call, "call", CRM_CALL_CHOICES)
+    opened_value = _crm_list_filter(opened, "opened", CRM_OPENED_CHOICES)
+    sort_value = _crm_list_sort(sort)
+
+    contacts = _crm_queryset(
+        contact_type=type_value,
+        stage=stage_value,
+        last_contacted=last_contacted_value,
+        call=call_value,
+        opened=opened_value,
+        sort=sort_value,
+    )
     q = (query or "").strip()
     if q:
         contacts = contacts.filter(
@@ -366,25 +523,6 @@ def list_crm_contacts(
             | Q(outreach_email_body__icontains=q)
             | Q(tracking_slug__icontains=q)
         )
-    type_value = (contact_type or "").strip()
-    if type_value:
-        type_values = _crm_type_values()
-        if type_value not in type_values:
-            raise ToolError(
-                "contact_type must be one of: "
-                + ", ".join(sorted(type_values))
-                + "."
-            )
-        contacts = contacts.filter(contact_type=type_value)
-    stage_value = (stage or "").strip()
-    if stage_value:
-        if stage_value not in CRM_STAGE_VALUES:
-            raise ToolError(
-                "stage must be one of: "
-                + ", ".join(sorted(CRM_STAGE_VALUES))
-                + "."
-            )
-        contacts = contacts.filter(stage=stage_value)
     due_by = _parse_date_only(follow_up_due_by, "follow_up_due_by")
     if due_by is not None:
         contacts = contacts.filter(
@@ -393,6 +531,8 @@ def list_crm_contacts(
         )
     if do_not_contact is not None and do_not_contact != "":
         contacts = contacts.filter(do_not_contact=_as_bool(do_not_contact, "do_not_contact"))
+    if starred is not None and starred != "":
+        contacts = contacts.filter(starred=_as_bool(starred, "starred"))
     email_status = (outreach_email_status or "").strip()
     if email_status:
         if email_status not in CRM_EMAIL_STATUS_VALUES:
@@ -413,6 +553,7 @@ def list_crm_contacts(
         "limit": capped,
         "offset": start,
         "has_more": start + len(rows) < total,
+        "sort": sort_value,
     }
 
 
@@ -427,6 +568,7 @@ def create_crm_contact(
     first_name="",
     business_name="",
     contact_type="",
+    contact_type_label="",
     region="",
     country="",
     website="",
@@ -447,44 +589,56 @@ def create_crm_contact(
     outreach_email_body="",
     outreach_email_status="",
     tracking_slug="",
+    starred=None,
+    fields=None,
 ):
     """Create a CRM outreach contact (same fields as /crm/)."""
     del user
-    form = CrmContactForm(
-        {
-            "first_name": first_name or "",
-            "business_name": business_name or "",
-            "contact_type": contact_type or "",
-            "region": region or "",
-            "country": country or "",
-            "website": website or "",
-            "email": email or "",
-            "phone": phone or "",
-            "email_source": email_source or "",
-            "source": source or "",
-            "personalisation_detail": personalisation_detail or "",
-            "notes": notes or "",
-            "stage": stage or CrmContact.Stage.NOT_CONTACTED,
-            "last_contacted_on": last_contacted_on or "",
-            "last_contacted_channel": last_contacted_channel or "",
-            "next_follow_up_on": next_follow_up_on or "",
-            "do_not_contact": _as_bool(do_not_contact, "do_not_contact")
-            if do_not_contact not in (None, "")
-            else False,
-            "response": response or "",
-            "response_reason": response_reason or "",
-            "tracking_slug": tracking_slug or "",
-        }
+    patch = _crm_merged_patch(
+        fields,
+        first_name=first_name,
+        business_name=business_name,
+        contact_type=contact_type,
+        contact_type_label=contact_type_label,
+        region=region,
+        country=country,
+        website=website,
+        email=email,
+        phone=phone,
+        email_source=email_source,
+        source=source,
+        personalisation_detail=personalisation_detail,
+        notes=notes,
+        stage=stage,
+        last_contacted_on=last_contacted_on,
+        last_contacted_channel=last_contacted_channel,
+        next_follow_up_on=next_follow_up_on,
+        do_not_contact=do_not_contact,
+        response=response,
+        response_reason=response_reason,
+        outreach_email_subject=outreach_email_subject,
+        outreach_email_body=outreach_email_body,
+        outreach_email_status=outreach_email_status,
+        tracking_slug=tracking_slug,
+        starred=starred,
     )
+    form_data, outreach, starred_value = _crm_patch_to_form_data(patch)
+    if not form_data.get("stage"):
+        form_data["stage"] = CrmContact.Stage.NOT_CONTACTED
+    form = CrmContactForm(form_data)
     if not form.is_valid():
         raise ToolError(_crm_form_error(form))
     contact = form.save()
-    _apply_outreach_email(
-        contact,
-        subject=outreach_email_subject,
-        body=outreach_email_body,
-        status=outreach_email_status,
-    )
+    if starred_value is not None:
+        contact.starred = _as_bool(starred_value, "starred")
+        contact.save(update_fields=["starred", "updated_at"])
+    if outreach:
+        _apply_outreach_email(
+            contact,
+            subject=outreach.get("outreach_email_subject"),
+            body=outreach.get("outreach_email_body"),
+            status=outreach.get("outreach_email_status"),
+        )
     return _serialize_crm_contact(contact)
 
 
@@ -492,9 +646,11 @@ def update_crm_contact(
     user,
     contact_id=None,
     tracking_slug="",
+    fields=None,
     first_name=None,
     business_name=None,
     contact_type=None,
+    contact_type_label=None,
     region=None,
     country=None,
     website=None,
@@ -515,60 +671,60 @@ def update_crm_contact(
     outreach_email_body=None,
     outreach_email_status=None,
     new_tracking_slug=None,
+    starred=None,
 ):
     """Update fields on an existing CRM contact. Omit a field to leave it unchanged."""
     del user
     contact = _get_crm_contact(contact_id, tracking_slug)
+    patch = _crm_merged_patch(
+        fields,
+        first_name=first_name,
+        business_name=business_name,
+        contact_type=contact_type,
+        contact_type_label=contact_type_label,
+        region=region,
+        country=country,
+        website=website,
+        email=email,
+        phone=phone,
+        email_source=email_source,
+        source=source,
+        personalisation_detail=personalisation_detail,
+        notes=notes,
+        stage=stage,
+        last_contacted_on=last_contacted_on,
+        last_contacted_channel=last_contacted_channel,
+        next_follow_up_on=next_follow_up_on,
+        do_not_contact=do_not_contact,
+        response=response,
+        response_reason=response_reason,
+        outreach_email_subject=outreach_email_subject,
+        outreach_email_body=outreach_email_body,
+        outreach_email_status=outreach_email_status,
+        new_tracking_slug=new_tracking_slug,
+        starred=starred,
+    )
     data = {field: getattr(contact, field) for field in CRM_FIELDS}
-    updates = {
-        "first_name": first_name,
-        "business_name": business_name,
-        "contact_type": contact_type,
-        "region": region,
-        "country": country,
-        "website": website,
-        "email": email,
-        "phone": phone,
-        "email_source": email_source,
-        "source": source,
-        "personalisation_detail": personalisation_detail,
-        "notes": notes,
-        "stage": stage,
-        "last_contacted_on": last_contacted_on,
-        "last_contacted_channel": last_contacted_channel,
-        "next_follow_up_on": next_follow_up_on,
-        "do_not_contact": do_not_contact,
-        "response": response,
-        "response_reason": response_reason,
-        "tracking_slug": new_tracking_slug,
-    }
-    for key, value in updates.items():
-        if value is not None:
-            data[key] = value
-    # Form date fields expect YYYY-MM-DD strings; None clears via empty string.
-    for date_field in ("last_contacted_on", "next_follow_up_on"):
-        value = data.get(date_field)
-        if value is None:
-            data[date_field] = ""
-        elif hasattr(value, "isoformat"):
-            data[date_field] = value.isoformat()
-    if data.get("do_not_contact") is None:
-        data["do_not_contact"] = False
-    else:
-        data["do_not_contact"] = _as_bool(data["do_not_contact"], "do_not_contact")
-    form = CrmContactForm(data, instance=contact)
+    form_data, outreach, starred_value = _crm_patch_to_form_data(
+        patch, base=data, partial=True
+    )
+    form = CrmContactForm(form_data, instance=contact)
     if not form.is_valid():
         raise ToolError(_crm_form_error(form))
     contact = form.save()
-    if any(
-        value is not None
-        for value in (outreach_email_subject, outreach_email_body, outreach_email_status)
-    ):
+    update_fields = []
+    if starred_value is not None:
+        contact.starred = _as_bool(starred_value, "starred")
+        update_fields.append("starred")
+    if update_fields:
+        update_fields.append("updated_at")
+        contact.save(update_fields=update_fields)
+    if outreach:
         _apply_outreach_email(
             contact,
-            subject=outreach_email_subject,
-            body=outreach_email_body,
-            status=outreach_email_status,
+            subject=outreach.get("outreach_email_subject"),
+            body=outreach.get("outreach_email_body"),
+            status=outreach.get("outreach_email_status"),
         )
     return _serialize_crm_contact(contact)
 
@@ -580,6 +736,71 @@ def delete_crm_contact(user, contact_id=None, tracking_slug=""):
     payload = _serialize_crm_contact(contact)
     contact.delete()
     return {"deleted": True, "contact": payload}
+
+
+def bulk_delete_crm_contacts(user, contact_ids=None, tracking_slugs=None):
+    """Delete several CRM contacts by id and/or tracking_slug."""
+    del user
+    ids = contact_ids if contact_ids is not None else []
+    slugs = tracking_slugs if tracking_slugs is not None else []
+    if not ids and not slugs:
+        raise ToolError("Pass contact_ids and/or tracking_slugs.")
+    if not isinstance(ids, list):
+        raise ToolError("contact_ids must be an array of integers.")
+    if not isinstance(slugs, list):
+        raise ToolError("tracking_slugs must be an array of strings.")
+    pks = set()
+    for raw in ids:
+        try:
+            pks.add(int(raw))
+        except (TypeError, ValueError) as exc:
+            raise ToolError("contact_ids must contain integers only.") from exc
+    for raw in slugs:
+        slug = (raw or "").strip()
+        if not slug:
+            continue
+        pk = (
+            CrmContact.objects.filter(tracking_slug=slug)
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if pk is None:
+            raise ToolError(f"No CRM contact with tracking_slug {slug!r}.")
+        pks.add(pk)
+    if not pks:
+        raise ToolError("No contacts to delete.")
+    contacts = list(CrmContact.objects.filter(pk__in=pks))
+    payload = [_serialize_crm_contact(row) for row in contacts]
+    CrmContact.objects.filter(pk__in=pks).delete()
+    return {"deleted_count": len(payload), "contacts": payload}
+
+
+def log_crm_call(user, contact_id=None, tracking_slug="", notes_append=""):
+    """Mark a contact as called today (same as CRM Log call). Optionally append to notes."""
+    del user
+    contact = _get_crm_contact(contact_id, tracking_slug)
+    today = timezone.localdate()
+    contact.last_contacted_on = today
+    contact.last_contacted_channel = CrmContact.ContactChannel.CALL
+    if contact.stage in {
+        "",
+        CrmContact.Stage.NOT_CONTACTED,
+        CrmContact.Stage.EMAILED,
+    }:
+        contact.stage = CrmContact.Stage.CALLED
+    update_fields = [
+        "last_contacted_on",
+        "last_contacted_channel",
+        "stage",
+        "updated_at",
+    ]
+    extra = (notes_append or "").strip()
+    if extra:
+        existing = (contact.notes or "").strip()
+        contact.notes = f"{existing}\n\n{extra}".strip() if existing else extra
+        update_fields.append("notes")
+    contact.save(update_fields=update_fields)
+    return _serialize_crm_contact(contact)
 
 
 def save_take_ready_webhook(user, url, key):
@@ -639,11 +860,16 @@ def call_tool(user, name, arguments, auth_method="oauth", surface="claude"):
         "save_take_ready_webhook": save_take_ready_webhook,
         "clear_take_ready_webhook": clear_take_ready_webhook,
         "get_take_ready_webhook_status": get_take_ready_webhook_status,
+        "get_crm_schema": get_crm_schema,
+        "list_crm_contact_types": list_crm_contact_types,
+        "create_crm_contact_type": create_crm_contact_type,
         "list_crm_contacts": list_crm_contacts,
         "get_crm_contact": get_crm_contact,
         "create_crm_contact": create_crm_contact,
         "update_crm_contact": update_crm_contact,
         "delete_crm_contact": delete_crm_contact,
+        "bulk_delete_crm_contacts": bulk_delete_crm_contacts,
+        "log_crm_call": log_crm_call,
         "list_blog_drafts": list_blog_drafts,
         "get_blog_draft": get_blog_draft,
         "create_blog_draft": create_blog_draft,
@@ -1008,15 +1234,20 @@ def _webhook_tool_definitions():
 
 def _crm_tool_definitions():
     stage_enum = sorted(CRM_STAGE_VALUES)
-    type_enum = ["", *sorted(_crm_type_values())]
     channel_enum = ["", *sorted(CRM_CHANNEL_VALUES)]
     contact_props = {
         "first_name": {"type": "string"},
         "business_name": {"type": "string"},
         "contact_type": {
             "type": "string",
-            "description": "Contact type (e.g. celebrant).",
-            "enum": type_enum,
+            "description": (
+                "Contact type slug from list_crm_contact_types. "
+                "Or use contact_type_label to create one."
+            ),
+        },
+        "contact_type_label": {
+            "type": "string",
+            "description": "Display name for a new or existing contact type (creates type if needed).",
         },
         "region": {"type": "string"},
         "country": {"type": "string"},
@@ -1054,6 +1285,18 @@ def _crm_tool_definitions():
         "do_not_contact": {
             "type": "boolean",
             "description": "True if they asked to be left alone.",
+        },
+        "starred": {
+            "type": "boolean",
+            "description": "Star this contact in the CRM list.",
+        },
+        "fields": {
+            "type": "object",
+            "description": (
+                "Optional map of many fields to set in one call (same keys as individual "
+                "parameters). Top-level parameters override keys in fields."
+            ),
+            "additionalProperties": True,
         },
         "response": {
             "type": "string",
@@ -1097,14 +1340,71 @@ def _crm_tool_definitions():
             "description": "New unique tracking slug (optional).",
         },
     }
+    list_filter_props = {
+        "last_contacted": {
+            "type": "string",
+            "enum": [value for value, _label in CRM_LAST_CONTACTED_CHOICES],
+        },
+        "call": {
+            "type": "string",
+            "enum": [value for value, _label in CRM_CALL_CHOICES],
+        },
+        "opened": {
+            "type": "string",
+            "enum": [value for value, _label in CRM_OPENED_CHOICES],
+        },
+        "sort": {
+            "type": "string",
+            "description": f"Sort order (default {CRM_SORT_DEFAULT}).",
+            "enum": [value for value, _label in CRM_SORT_CHOICES],
+        },
+        "starred": {
+            "type": "boolean",
+            "description": "When set, only starred or only unstarred contacts.",
+        },
+    }
     return [
+        {
+            "name": "get_crm_schema",
+            "description": (
+                "Reference for Ramble CRM fields, allowed values, and list filters. "
+                "Call this before bulk edits."
+            ),
+            "inputSchema": {"type": "object", "properties": {}},
+            "annotations": {"readOnlyHint": True, "idempotentHint": True},
+        },
+        {
+            "name": "list_crm_contact_types",
+            "description": "List CRM contact type slugs and labels.",
+            "inputSchema": {"type": "object", "properties": {}},
+            "annotations": {"readOnlyHint": True, "idempotentHint": True},
+        },
+        {
+            "name": "create_crm_contact_type",
+            "description": "Create a new CRM contact type from a display name.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string",
+                        "description": "Display name (e.g. Estate agent).",
+                    }
+                },
+                "required": ["label"],
+            },
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": True,
+                "destructiveHint": False,
+            },
+        },
         {
             "name": "list_crm_contacts",
             "description": (
                 "List Ramble CRM outreach contacts (same as /crm/). "
                 "Optional query matches name, business, email, phone, source, notes, stage, and slug. "
-                "Filter with contact_type (e.g. celebrant). "
-                "Use offset/limit to page through large lists. "
+                "Filters match the /crm/ dashboard (type, stage, last contacted, call, opened, sort, starred). "
+                "Use offset/limit to page. "
                 "Pass follow_up_due_by (YYYY-MM-DD) for contacts due a follow-up on or before that date."
             ),
             "inputSchema": {
@@ -1113,8 +1413,7 @@ def _crm_tool_definitions():
                     "query": {"type": "string", "description": "Optional search text."},
                     "contact_type": {
                         "type": "string",
-                        "description": "Filter to one contact type.",
-                        "enum": sorted(_crm_type_values()),
+                        "description": "Filter to one contact type slug.",
                     },
                     "stage": {
                         "type": "string",
@@ -1134,6 +1433,7 @@ def _crm_tool_definitions():
                         "description": "Filter by outreach email status.",
                         "enum": sorted(CRM_EMAIL_STATUS_VALUES),
                     },
+                    **list_filter_props,
                     "limit": {
                         "type": "integer",
                         "description": (
@@ -1159,7 +1459,10 @@ def _crm_tool_definitions():
         },
         {
             "name": "create_crm_contact",
-            "description": "Create a CRM outreach contact. Provide at least a name, business, or email so a tracking slug can be derived if omitted.",
+            "description": (
+                "Create a CRM outreach contact. Provide at least a name, business, or email so a "
+                "tracking slug can be derived if omitted. Pass many fields at once via fields."
+            ),
             "inputSchema": {
                 "type": "object",
                 "properties": contact_props,
@@ -1174,12 +1477,13 @@ def _crm_tool_definitions():
             "name": "update_crm_contact",
             "description": (
                 "Update a CRM contact. Identify with contact_id or tracking_slug. "
-                "Pass only fields to change. Use new_tracking_slug to rename the slug. "
+                "Pass only fields to change, or a fields object with many keys. "
+                "Use new_tracking_slug to rename the slug. "
                 "Pass empty strings for optional text/date fields to clear them."
             ),
             "inputSchema": {
                 "type": "object",
-                "properties": update_props,
+                "properties": {**update_props, "fields": contact_props["fields"]},
             },
             "annotations": {
                 "readOnlyHint": False,
@@ -1198,6 +1502,52 @@ def _crm_tool_definitions():
                 "readOnlyHint": False,
                 "idempotentHint": True,
                 "destructiveHint": True,
+            },
+        },
+        {
+            "name": "bulk_delete_crm_contacts",
+            "description": "Delete multiple CRM contacts by id and/or tracking_slug.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "contact_ids": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "CRM contact ids to delete.",
+                    },
+                    "tracking_slugs": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Tracking slugs to delete.",
+                    },
+                },
+            },
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": True,
+                "destructiveHint": True,
+            },
+        },
+        {
+            "name": "log_crm_call",
+            "description": (
+                "Mark a contact as called today, set last channel to call, and bump stage "
+                "like the CRM Log call button. Optionally append text to notes."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    **id_props,
+                    "notes_append": {
+                        "type": "string",
+                        "description": "Optional text appended to notes.",
+                    },
+                },
+            },
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": False,
+                "destructiveHint": False,
             },
         },
     ]
@@ -1361,6 +1711,114 @@ def _clamp_limit(value):
     return max(1, min(number, MAX_LIMIT))
 
 
+CRM_OUTREACH_PATCH_KEYS = (
+    "outreach_email_subject",
+    "outreach_email_body",
+    "outreach_email_status",
+)
+
+
+def _crm_validate_patch_keys(keys):
+    bad = set(keys) - CRM_PATCH_FIELDS
+    if bad:
+        raise ToolError(
+            "Unknown CRM field(s): "
+            + ", ".join(sorted(bad))
+            + ". Call get_crm_schema for allowed keys."
+        )
+
+
+def _resolve_crm_contact_type_slug(contact_type="", contact_type_label=""):
+    label = (contact_type_label or "").strip()
+    if label:
+        return ensure_crm_contact_type(label).slug
+    return (contact_type or "").strip()
+
+
+def _crm_merged_patch(fields, **explicit):
+    if fields is not None and not isinstance(fields, dict):
+        raise ToolError("fields must be an object.")
+    patch = dict(fields or {})
+    for key, value in explicit.items():
+        if value is not None:
+            patch[key] = value
+    _crm_validate_patch_keys(patch.keys())
+    return patch
+
+
+def _crm_patch_to_form_data(patch, base=None, partial=False):
+    patch = dict(patch)
+    type_label = patch.pop("contact_type_label", None)
+    if type_label is not None:
+        patch["contact_type"] = _resolve_crm_contact_type_slug(
+            patch.get("contact_type", ""), type_label
+        )
+    elif patch.get("contact_type"):
+        patch["contact_type"] = _resolve_crm_contact_type_slug(patch["contact_type"], "")
+
+    starred_val = patch.pop("starred", None)
+    outreach = {}
+    for key in CRM_OUTREACH_PATCH_KEYS:
+        if key in patch:
+            outreach[key] = patch.pop(key)
+
+    new_slug = patch.pop("new_tracking_slug", None)
+    if new_slug is not None:
+        patch["tracking_slug"] = new_slug
+
+    if base is not None:
+        data = dict(base)
+    else:
+        data = {field: "" for field in CRM_FIELDS}
+        data["do_not_contact"] = False
+
+    for key, value in patch.items():
+        if key in CRM_FIELDS:
+            data[key] = value
+
+    for date_field in ("last_contacted_on", "next_follow_up_on"):
+        if date_field not in data:
+            continue
+        value = data[date_field]
+        if value is None:
+            data[date_field] = ""
+        elif hasattr(value, "isoformat"):
+            data[date_field] = value.isoformat()
+
+    if "do_not_contact" in data:
+        value = data["do_not_contact"]
+        if value is None:
+            data["do_not_contact"] = False
+        else:
+            data["do_not_contact"] = _as_bool(value, "do_not_contact")
+    elif not partial and base is None:
+        data["do_not_contact"] = False
+
+    return data, outreach, starred_val
+
+
+def _crm_list_filter(value, param, choices):
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return ""
+    allowed = {choice for choice, _label in choices}
+    if cleaned not in allowed:
+        raise ToolError(
+            f"{param} must be one of: " + ", ".join(sorted(allowed)) + "."
+        )
+    return cleaned
+
+
+def _crm_list_sort(value):
+    allowed = {choice for choice, _label in CRM_SORT_CHOICES}
+    sort = (value or "").strip() or CRM_SORT_DEFAULT
+    if sort not in allowed:
+        raise ToolError(
+            "sort must be one of: " + ", ".join(sorted(allowed)) + "."
+        )
+    return sort
+
+
 def _clamp_crm_limit(value):
     if value is None or value == "":
         return CRM_DEFAULT_LIMIT
@@ -1479,6 +1937,7 @@ def _serialize_crm_contact(contact):
         if contact.next_follow_up_on
         else None,
         "do_not_contact": contact.do_not_contact,
+        "starred": contact.starred,
         "response": contact.response,
         "response_label": contact.get_response_display() if contact.response else "",
         "response_reason": contact.response_reason,

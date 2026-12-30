@@ -80,6 +80,9 @@
         <div class="settings-section">
           <h2 class="settings-section-title">Grok Bot MCP</h2>
           <p class="settings-hint">Connect Grok Bot with a bearer token against <code>/mcp/grok</code>. Webhooks and (for superusers) CRM live here — not on the Claude URL.</p>
+          {% if request.user.is_superuser %}
+          <p class="settings-hint settings-follow">CRM over MCP: call <code>get_crm_schema</code> first, then list/create/update/delete contacts (use a <code>fields</code> map to change many columns at once).</p>
+          {% endif %}
           <p class="settings-label settings-follow">URL</p>
           <div class="settings-code-row">
             <code class="settings-code" id="mcp-url-grok">{{ grok_mcp_url }}</code>
