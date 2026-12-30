@@ -2,7 +2,21 @@
   var page = document.body.getAttribute("data-app-page");
   if (page !== "crm") return;
 
-  var typeCreateUrl = document.body.getAttribute("data-crm-type-create-url") || "";
+  var selectIdCounter = 0;
+
+  function restoreNativeSelect(select) {
+    if (!select) return;
+    var wrap = select.closest("[data-crm-select]");
+    if (!wrap) return;
+    var trigger = wrap.querySelector(".crm-select-trigger");
+    if (trigger) trigger.remove();
+    var menu = wrap.querySelector(".crm-select-menu");
+    if (menu) menu.remove();
+    select.classList.remove("crm-select-native", "visually-hidden");
+    select.removeAttribute("tabindex");
+    wrap.parentNode.insertBefore(select, wrap);
+    wrap.remove();
+  }
 
   function cookieCsrf() {
     var match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
@@ -17,18 +31,96 @@
       .replace(/"/g, "&quot;");
   }
 
-  function selectedLabel(select) {
+  function triggerLabel(select) {
     var option = select.options[select.selectedIndex];
-    return option ? option.textContent : "";
+    if (!option) return "";
+    if (select.name === "contact_type" && option.value === "") {
+      return "No type";
+    }
+    return option.textContent;
+  }
+
+  function menuForWrap(wrap) {
+    return wrap._crmSelectMenu || wrap.querySelector(".crm-select-menu");
+  }
+
+  function attachMenu(wrap, menu) {
+    wrap._crmSelectMenu = menu;
+    menu.setAttribute("data-crm-select-owner", wrap.dataset.crmSelectId || "");
+    if (menu.parentNode !== wrap) {
+      wrap.appendChild(menu);
+    }
+  }
+
+  function resetMenuPosition(wrap) {
+    var menu = menuForWrap(wrap);
+    if (!menu) return;
+    menu.classList.remove("is-open", "is-fixed", "is-portaled");
+    menu.style.position = "";
+    menu.style.left = "";
+    menu.style.top = "";
+    menu.style.width = "";
+    menu.style.minWidth = "";
+    menu.style.maxWidth = "";
+    menu.style.maxHeight = "";
+    menu.style.zIndex = "";
+    menu.scrollTop = 0;
+    attachMenu(wrap, menu);
   }
 
   function closeAll(except) {
-    document.querySelectorAll(".crm-select.is-open").forEach(function (wrap) {
+    document.querySelectorAll("[data-crm-select].is-open").forEach(function (wrap) {
       if (except && wrap === except) return;
       wrap.classList.remove("is-open");
       var trigger = wrap.querySelector(".crm-select-trigger");
       if (trigger) trigger.setAttribute("aria-expanded", "false");
+      resetMenuPosition(wrap);
     });
+  }
+
+  function positionMenu(wrap, trigger, menu) {
+    var inModal = !!wrap.closest(".crm-modal");
+    var rect = trigger.getBoundingClientRect();
+    var gap = 6;
+    var viewportPad = 12;
+    var spaceBelow = window.innerHeight - rect.bottom - viewportPad;
+    var spaceAbove = rect.top - viewportPad;
+    var maxHeight = Math.min(320, Math.max(spaceBelow, spaceAbove) - gap);
+    if (maxHeight < 160) {
+      maxHeight = Math.min(320, window.innerHeight - viewportPad * 2);
+    }
+
+    if (inModal) {
+      document.body.appendChild(menu);
+      menu.classList.add("is-portaled", "is-fixed", "is-open");
+    } else {
+      menu.classList.add("is-open");
+      menu.classList.remove("is-portaled", "is-fixed");
+      attachMenu(wrap, menu);
+    }
+
+    if (inModal) {
+      menu.style.position = "fixed";
+      menu.style.left = Math.max(viewportPad, rect.left) + "px";
+      menu.style.width = rect.width + "px";
+      menu.style.minWidth = rect.width + "px";
+      menu.style.maxWidth = Math.min(320, window.innerWidth - viewportPad * 2) + "px";
+      menu.style.maxHeight = maxHeight + "px";
+      menu.style.zIndex = "10050";
+
+      var openBelow = spaceBelow >= spaceAbove;
+      if (openBelow) {
+        menu.style.top = rect.bottom + gap + "px";
+      } else {
+        menu.style.top = Math.max(viewportPad, rect.top - gap - maxHeight) + "px";
+      }
+    }
+
+    var optionsPane = menu.querySelector(".crm-select-options");
+    if (optionsPane) {
+      optionsPane.scrollTop = 0;
+    }
+    menu.scrollTop = 0;
   }
 
   function addOptionToTypeSelects(slug, label) {
@@ -64,7 +156,21 @@
       menu.id = wrap.id + "-menu";
     }
 
-    function syncSelection(value) {
+    menu.addEventListener("mousedown", function (event) {
+      event.stopPropagation();
+    });
+
+    var optionsList = document.createElement("div");
+    optionsList.className = "crm-select-options";
+    menu.appendChild(optionsList);
+
+    function closeMenu() {
+      wrap.classList.remove("is-open");
+      trigger.setAttribute("aria-expanded", "false");
+      resetMenuPosition(wrap);
+    }
+
+    function syncSelection() {
       optionsList.innerHTML = "";
       Array.prototype.forEach.call(select.options, function (option) {
         if (option.disabled) return;
@@ -79,139 +185,54 @@
         } else {
           button.setAttribute("aria-selected", "false");
         }
+        var labelText = option.textContent;
+        if (select.name === "contact_type" && option.value === "") {
+          labelText = "No type";
+        }
         button.innerHTML =
           '<span class="crm-select-check" aria-hidden="true">' +
           '<svg viewBox="0 0 16 16" width="14" height="14" focusable="false">' +
           '<path fill="currentColor" d="M6.2 11.1 3.1 8l1.2-1.2 1.9 1.9 5.6-5.6L12.9 4z"/>' +
           "</svg></span>" +
           '<span class="crm-select-option-label">' +
-          escapeHtml(option.textContent) +
+          escapeHtml(labelText) +
           "</span>";
         button.addEventListener("click", function () {
           if (select.value !== option.value) {
             select.value = option.value;
-            trigger.textContent = selectedLabel(select);
-            syncSelection(select.value);
+            trigger.textContent = triggerLabel(select);
+            syncSelection();
             select.dispatchEvent(new Event("change", { bubbles: true }));
           }
-          wrap.classList.remove("is-open");
-          trigger.setAttribute("aria-expanded", "false");
+          closeMenu();
         });
         optionsList.appendChild(button);
       });
     }
 
-    var optionsList = document.createElement("div");
-    optionsList.className = "crm-select-options";
-    menu.appendChild(optionsList);
-
     wrap._crmSelectRefresh = function () {
-      trigger.textContent = selectedLabel(select);
-      syncSelection(select.value);
+      trigger.textContent = triggerLabel(select);
+      syncSelection();
     };
 
     wrap._crmSelectRefresh();
-
-    if (select.name === "contact_type" && typeCreateUrl) {
-      var divider = document.createElement("div");
-      divider.className = "crm-select-divider";
-      divider.setAttribute("aria-hidden", "true");
-      menu.appendChild(divider);
-
-      var addToggle = document.createElement("button");
-      addToggle.type = "button";
-      addToggle.className = "crm-select-option crm-select-add-toggle";
-      addToggle.textContent = "New type…";
-      menu.appendChild(addToggle);
-
-      var addPanel = document.createElement("div");
-      addPanel.className = "crm-select-add";
-      addPanel.hidden = true;
-      addPanel.innerHTML =
-        '<input type="text" class="field crm-input crm-select-add-input" maxlength="120" placeholder="Type name" aria-label="New type name">' +
-        '<button type="button" class="btn btn-primary crm-select-add-btn">Add</button>';
-      menu.appendChild(addPanel);
-
-      var addInput = addPanel.querySelector(".crm-select-add-input");
-      var addBtn = addPanel.querySelector(".crm-select-add-btn");
-
-      addToggle.addEventListener("click", function () {
-        addPanel.hidden = !addPanel.hidden;
-        if (!addPanel.hidden) {
-          addInput.focus();
-        }
-      });
-
-      function submitNewType() {
-        var label = (addInput.value || "").trim();
-        if (!label) {
-          addInput.focus();
-          return;
-        }
-        addBtn.disabled = true;
-        addInput.disabled = true;
-        var body = new FormData();
-        body.append("label", label);
-        fetch(typeCreateUrl, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: {
-            "X-CSRFToken": cookieCsrf(),
-          },
-          body: body,
-        })
-          .then(function (res) {
-            return res.json().then(function (data) {
-              data._ok = res.ok;
-              return data;
-            });
-          })
-          .then(function (data) {
-            if (!data || !data.ok) {
-              throw new Error((data && data.error) || "Could not add type.");
-            }
-            addOptionToTypeSelects(data.slug, data.label);
-            select.value = data.slug;
-            trigger.textContent = data.label;
-            wrap._crmSelectRefresh();
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-            addInput.value = "";
-            addPanel.hidden = true;
-            wrap.classList.remove("is-open");
-            trigger.setAttribute("aria-expanded", "false");
-          })
-          .catch(function (err) {
-            window.alert(err.message || "Could not add type.");
-          })
-          .finally(function () {
-            addBtn.disabled = false;
-            addInput.disabled = false;
-          });
-      }
-
-      addBtn.addEventListener("click", submitNewType);
-      addInput.addEventListener("keydown", function (event) {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          submitNewType();
-        }
-        if (event.key === "Escape") {
-          event.preventDefault();
-          addPanel.hidden = true;
-        }
-      });
-    }
 
     return menu;
   }
 
   function enhanceSelect(select) {
     if (!select || select.closest("[data-crm-select]")) return;
+    var inModal = !!select.closest(".crm-modal-form");
+    if (inModal && select.name !== "contact_type") return;
+    if (!inModal && select.classList.contains("crm-native-select")) return;
+    if (!select.classList.contains("crm-filter-select")) return;
 
     var isFilter = select.classList.contains("crm-filter-select");
     var wrap = document.createElement("div");
     wrap.className = "crm-select" + (isFilter ? " crm-select--filter" : " crm-select--field");
     wrap.setAttribute("data-crm-select", "");
+    selectIdCounter += 1;
+    wrap.dataset.crmSelectId = String(selectIdCounter);
     if (select.id) {
       wrap.id = select.id + "-wrap";
     }
@@ -230,36 +251,61 @@
       : "crm-select-trigger crm-input field";
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
-    trigger.textContent = selectedLabel(select);
+    trigger.textContent = triggerLabel(select);
     if (select.getAttribute("aria-label")) {
       trigger.setAttribute("aria-label", select.getAttribute("aria-label"));
     }
 
     var menu = buildMenu(wrap, select, trigger);
     wrap.insertBefore(trigger, select);
-    wrap.appendChild(menu);
+    attachMenu(wrap, menu);
     if (menu.id) {
       trigger.setAttribute("aria-controls", menu.id);
     }
 
-    trigger.addEventListener("click", function () {
-      var open = wrap.classList.toggle("is-open");
-      trigger.setAttribute("aria-expanded", open ? "true" : "false");
-      if (open) {
-        closeAll(wrap);
+    trigger.addEventListener("click", function (event) {
+      event.stopPropagation();
+      var willOpen = !wrap.classList.contains("is-open");
+      closeAll(wrap);
+      if (willOpen) {
+        wrap._crmSelectRefresh();
         wrap.classList.add("is-open");
+        trigger.setAttribute("aria-expanded", "true");
+        positionMenu(wrap, trigger, menu);
+      } else {
+        trigger.setAttribute("aria-expanded", "false");
+        resetMenuPosition(wrap);
       }
     });
   }
 
-  var selector =
-    "[data-crm-filter-form] select.crm-filter-select, .crm-modal-form select.crm-input";
-  document.querySelectorAll(selector).forEach(enhanceSelect);
+  document.querySelectorAll(".crm-modal-form select").forEach(function (select) {
+    if (select.name === "contact_type") return;
+    restoreNativeSelect(select);
+    select.classList.remove("crm-select-native", "visually-hidden");
+    select.removeAttribute("tabindex");
+  });
+
+  document
+    .querySelectorAll(
+      "[data-crm-filter-form] select.crm-filter-select, .crm-modal-form select[name='contact_type'].crm-filter-select"
+    )
+    .forEach(enhanceSelect);
+
+  window.addEventListener("resize", function () {
+    document.querySelectorAll("[data-crm-select].is-open").forEach(function (wrap) {
+      var trigger = wrap.querySelector(".crm-select-trigger");
+      var menu = menuForWrap(wrap);
+      if (trigger && menu) {
+        positionMenu(wrap, trigger, menu);
+      }
+    });
+  });
 
   document.addEventListener("click", function (event) {
-    if (!event.target.closest("[data-crm-select]")) {
-      closeAll(null);
-    }
+    if (event.target.closest("[data-crm-select]")) return;
+    if (event.target.closest(".crm-select-menu.is-open")) return;
+    closeAll(null);
   });
 
   document.addEventListener("keydown", function (event) {

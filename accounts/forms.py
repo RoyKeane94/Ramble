@@ -14,7 +14,12 @@ from django.urls import reverse
 from django.utils.text import slugify
 
 from .emails import send_password_reset_email
-from .models import CrmContact, crm_contact_type_choices, crm_contact_type_slugs
+from .models import (
+    CrmContact,
+    crm_contact_type_choices,
+    crm_contact_type_label_map,
+    crm_contact_type_slugs,
+)
 
 User = get_user_model()
 
@@ -24,6 +29,11 @@ FIELD_ATTRS = {
 
 CRM_FIELD_ATTRS = {
     "class": "field crm-input",
+}
+
+CRM_NATIVE_SELECT_ATTRS = {
+    **CRM_FIELD_ATTRS,
+    "class": "field crm-input crm-native-select",
 }
 
 
@@ -238,6 +248,13 @@ class TakeReadyWebhookForm(forms.Form):
 
 
 class CrmContactForm(forms.ModelForm):
+    contact_type = forms.ChoiceField(
+        choices=[("", "No type")],
+        required=False,
+        label="Type",
+        widget=forms.Select(attrs={"class": "crm-filter-select", "aria-label": "Type"}),
+    )
+
     class Meta:
         model = CrmContact
         fields = (
@@ -279,7 +296,6 @@ class CrmContactForm(forms.ModelForm):
         widgets = {
             "first_name": forms.TextInput(attrs={**CRM_FIELD_ATTRS, "placeholder": "First name"}),
             "business_name": forms.TextInput(attrs={**CRM_FIELD_ATTRS, "placeholder": "Business name"}),
-            "contact_type": forms.Select(attrs={**CRM_FIELD_ATTRS}),
             "region": forms.TextInput(attrs={**CRM_FIELD_ATTRS, "placeholder": "Region"}),
             "country": forms.TextInput(attrs={**CRM_FIELD_ATTRS, "placeholder": "Country"}),
             "website": forms.URLInput(attrs={**CRM_FIELD_ATTRS, "placeholder": "https://"}),
@@ -303,18 +319,18 @@ class CrmContactForm(forms.ModelForm):
                     "rows": 3,
                 }
             ),
-            "stage": forms.Select(attrs={**CRM_FIELD_ATTRS}),
+            "stage": forms.Select(attrs={**CRM_NATIVE_SELECT_ATTRS}),
             "last_contacted_on": forms.DateInput(
                 attrs={**CRM_FIELD_ATTRS, "type": "date"},
                 format="%Y-%m-%d",
             ),
-            "last_contacted_channel": forms.Select(attrs={**CRM_FIELD_ATTRS}),
+            "last_contacted_channel": forms.Select(attrs={**CRM_NATIVE_SELECT_ATTRS}),
             "next_follow_up_on": forms.DateInput(
                 attrs={**CRM_FIELD_ATTRS, "type": "date"},
                 format="%Y-%m-%d",
             ),
             "do_not_contact": forms.CheckboxInput(attrs={"class": "crm-checkbox"}),
-            "response": forms.Select(attrs={**CRM_FIELD_ATTRS}),
+            "response": forms.Select(attrs={**CRM_NATIVE_SELECT_ATTRS}),
             "response_reason": forms.Textarea(
                 attrs={
                     **CRM_FIELD_ATTRS,
@@ -337,10 +353,16 @@ class CrmContactForm(forms.ModelForm):
         self.fields["website"].required = False
         self.fields["phone"].required = False
         self.fields["contact_type"].required = False
-        self.fields["contact_type"].choices = [
-            ("", "—"),
-            *crm_contact_type_choices(),
-        ]
+        type_choices = [("", "No type"), *crm_contact_type_choices()]
+        if self.instance.pk and self.instance.contact_type:
+            known = {slug for slug, _label in type_choices if slug}
+            if self.instance.contact_type not in known:
+                labels = crm_contact_type_label_map()
+                fallback = labels.get(self.instance.contact_type) or (
+                    self.instance.contact_type.replace("-", " ").title()
+                )
+                type_choices.insert(1, (self.instance.contact_type, fallback))
+        self.fields["contact_type"].choices = type_choices
         self.fields["source"].required = False
         self.fields["notes"].required = False
         self.fields["stage"].required = True

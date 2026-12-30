@@ -471,6 +471,7 @@
     action="{% if editing %}{% url 'crm_edit' editing.pk %}?{% if crm_filter_query %}{{ crm_filter_query }}&amp;{% endif %}page={{ crm_return_page }}{% else %}{% url 'crm' %}{% if crm_filter_query %}?{{ crm_filter_query }}{% endif %}{% endif %}"
     class="crm-modal-form"
     novalidate
+    {% if editing %}data-crm-field-url="{% url 'crm_field_update' editing.pk %}" data-crm-csrf="{{ csrf_token }}"{% endif %}
   >
     {% csrf_token %}
     <input type="hidden" name="page" value="{{ crm_return_page|default:1 }}">
@@ -511,6 +512,32 @@
           {{ field }}
           <span class="crm-label">{{ field.label }}</span>
         </span>
+        {% elif field.name == 'contact_type' %}
+        <span class="crm-label">{{ field.label }}</span>
+        <select
+          class="crm-filter-select"
+          name="contact_type"
+          id="{{ field.id_for_label }}"
+          aria-label="Type"
+        >
+          {% for value, label in field.field.choices %}
+          <option value="{{ value }}"{% if field.value|default:"" == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <div class="crm-type-create" data-crm-type-create>
+          <span class="crm-type-create-label">New type</span>
+          <span class="crm-type-create-row">
+            <input
+              type="text"
+              class="field crm-input"
+              data-crm-type-create-input
+              maxlength="120"
+              placeholder="Type name"
+              aria-label="New type name"
+            >
+            <button type="button" class="btn btn-primary crm-type-create-btn" data-crm-type-create-btn>Add</button>
+          </span>
+        </div>
         {% else %}
         <span class="crm-label">{{ field.label }}</span>
         {{ field }}
@@ -537,7 +564,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/crm-select.js' %}?v=1"></script>
-<script src="{% static 'js/crm-modal.js' %}?v=7"></script>
+<script src="{% static 'js/crm-select.js' %}?v=9"></script>
+<script src="{% static 'js/crm-modal.js' %}?v=9"></script>
 <script src="{% static 'js/crm-inline-edit.js' %}?v=1"></script>
 {% endblock %}

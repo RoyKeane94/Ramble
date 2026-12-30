@@ -829,6 +829,7 @@ CRM_INLINE_FIELDS = frozenset(
         "region",
         "country",
         "notes",
+        "contact_type",
     }
 )
 
@@ -922,7 +923,10 @@ def crm_field_update(request, pk):
         return JsonResponse({"ok": False, "error": message or "Invalid value"}, status=400)
     setattr(contact, field, cleaned)
     contact.save(update_fields=[field, "updated_at"])
-    return JsonResponse({"ok": True, "field": field, "value": cleaned})
+    payload = {"ok": True, "field": field, "value": cleaned}
+    if field == "contact_type" and cleaned:
+        payload["label"] = crm_contact_type_label_map().get(cleaned, cleaned)
+    return JsonResponse(payload)
 
 
 def _save_outreach_email(contact, *, subject, body, status):

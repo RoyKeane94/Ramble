@@ -1099,6 +1099,23 @@ class CrmDashboardTests(TestCase):
         self.assertContains(page_two, "2 of 2")
         self.assertContains(page_one, "Analytical Engines")
 
+    def test_crm_field_update_contact_type(self):
+        self.client.force_login(self.superuser)
+        self.client.post(
+            reverse("crm_type_create"),
+            {"label": "Planner"},
+        )
+        response = self.client.post(
+            reverse("crm_field_update", args=[self.contact.pk]),
+            data='{"field": "contact_type", "value": "planner"}',
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.contact.refresh_from_db()
+        self.assertEqual(self.contact.contact_type, "planner")
+
     def test_crm_create_contact_type(self):
         self.client.force_login(self.superuser)
         response = self.client.post(

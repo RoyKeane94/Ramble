@@ -159,6 +159,130 @@
     if (modal.getAttribute("data-crm-open") === "1") {
       openModal();
     }
+
+    var typeCreateUrl = document.body.getAttribute("data-crm-type-create-url") || "";
+
+    function typeCookieCsrf() {
+      var match = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+      return match ? decodeURIComponent(match[1]) : "";
+    }
+
+    function insertTypeOption(select, slug, label) {
+      if (!select) return;
+      var exists = Array.prototype.some.call(select.options, function (opt) {
+        return opt.value === slug;
+      });
+      if (exists) return;
+      var option = document.createElement("option");
+      option.value = slug;
+      option.textContent = label;
+      var blank = select.querySelector('option[value=""]');
+      if (blank && blank.nextSibling) {
+        select.insertBefore(option, blank.nextSibling);
+      } else {
+        select.appendChild(option);
+      }
+    }
+
+    function syncTypeOnAllSelects(slug, label) {
+      document.querySelectorAll('select[name="contact_type"], select[name="type"]').forEach(function (
+        select
+      ) {
+        insertTypeOption(select, slug, label);
+        var wrap = select.closest("[data-crm-select]");
+        if (wrap && wrap._crmSelectRefresh) {
+          wrap._crmSelectRefresh();
+        }
+      });
+    }
+
+    function saveContactTypeOnEdit(form, slug) {
+      var url = form.getAttribute("data-crm-field-url");
+      if (!url) return Promise.resolve();
+      var csrf = form.getAttribute("data-crm-csrf") || typeCookieCsrf();
+      return fetch(url, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrf,
+        },
+        body: JSON.stringify({ field: "contact_type", value: slug }),
+      }).then(function (res) {
+        return res.json().then(function (data) {
+          if (!res.ok || !data.ok) {
+            throw new Error((data && data.error) || "Could not save type on contact.");
+          }
+          return data;
+        });
+      });
+    }
+
+    modal.querySelectorAll("[data-crm-type-create-btn]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (!typeCreateUrl) return;
+        var block = button.closest("[data-crm-type-create]");
+        var input = block && block.querySelector("[data-crm-type-create-input]");
+        var form = modal.querySelector("form.crm-modal-form");
+        var select = form && form.querySelector('select[name="contact_type"]');
+        var label = input ? (input.value || "").trim() : "";
+        if (!label) {
+          if (input) input.focus();
+          return;
+        }
+        button.disabled = true;
+        if (input) input.disabled = true;
+        var body = new FormData();
+        body.append("label", label);
+        fetch(typeCreateUrl, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-CSRFToken": typeCookieCsrf() },
+          body: body,
+        })
+          .then(function (res) {
+            return res.json().then(function (data) {
+              data._ok = res.ok;
+              return data;
+            });
+          })
+          .then(function (data) {
+            if (!data || !data.ok) {
+              throw new Error((data && data.error) || "Could not add type.");
+            }
+            return saveContactTypeOnEdit(form, data.slug).then(function () {
+              return data;
+            });
+          })
+          .then(function (data) {
+            syncTypeOnAllSelects(data.slug, data.label);
+            if (select) {
+              select.value = data.slug;
+            }
+            if (input) {
+              input.value = "";
+            }
+          })
+          .catch(function (err) {
+            window.alert(err.message || "Could not add type.");
+          })
+          .finally(function () {
+            button.disabled = false;
+            if (input) input.disabled = false;
+          });
+      });
+    });
+
+    modal.querySelectorAll("[data-crm-type-create-input]").forEach(function (input) {
+      input.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        var button = input
+          .closest("[data-crm-type-create]")
+          .querySelector("[data-crm-type-create-btn]");
+        if (button) button.click();
+      });
+    });
   }
 
   var moreModal = document.getElementById("crm-more-modal");

@@ -224,6 +224,11 @@ class CrmContactType(models.Model):
 
 
 def crm_contact_type_choices():
+    if not CrmContactType.objects.exists():
+        CrmContactType.objects.get_or_create(
+            slug="celebrant",
+            defaults={"label": "Celebrant"},
+        )
     return list(CrmContactType.objects.values_list("slug", "label"))
 
 
