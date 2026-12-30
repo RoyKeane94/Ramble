@@ -6914,15 +6914,57 @@ textarea.crm-input {
   stroke: currentColor;
 }
 
+.crm-table {
+  --crm-actions-col-width: 8.25rem;
+}
+
+.crm-table .crm-col-follow-up {
+  max-width: 6.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crm-table .crm-col-sticky {
+  position: sticky;
+  z-index: 2;
+  background: var(--panel);
+  vertical-align: middle;
+}
+
+.crm-table thead .crm-col-sticky {
+  z-index: 4;
+  background: color-mix(in srgb, var(--navy-deep) 4%, transparent);
+}
+
+.crm-table .crm-col-sticky-dnc {
+  right: var(--crm-actions-col-width);
+  min-width: 6.75rem;
+  box-shadow: -1px 0 0 var(--line);
+}
+
+.crm-table .crm-col-sticky-actions {
+  right: 0;
+  min-width: var(--crm-actions-col-width);
+  box-shadow: -10px 0 14px -12px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.crm-table tr.crm-row-editing .crm-col-sticky {
+  background: color-mix(in srgb, var(--navy-soft) 55%, transparent);
+}
+
+.crm-table tr.is-starred .crm-col-sticky {
+  background: var(--panel);
+}
+
 .crm-actions {
   white-space: nowrap;
 }
 
-.crm-actions,
-.crm-delete-form {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
+.crm-actions .crm-delete-form {
+  display: inline;
+  margin: 0 0 0 10px;
+  padding: 0;
+  vertical-align: baseline;
 }
 
 .crm-action {

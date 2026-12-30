@@ -183,9 +183,9 @@
               <th>Notes</th>
               <th>Stage</th>
               <th>Last contacted</th>
-              <th>Next follow-up</th>
-              <th>Do not contact</th>
-              <th></th>
+              <th class="crm-col-follow-up">Next follow-up</th>
+              <th class="crm-col-sticky crm-col-sticky-dnc">Do not contact</th>
+              <th class="crm-col-sticky crm-col-sticky-actions"><span class="visually-hidden">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -356,9 +356,9 @@
                   {{ contact.last_contacted_on|date:"d-m-y" }}{% if contact.last_contacted_channel %} · {{ contact.get_last_contacted_channel_display }}{% endif %}
                 {% else %}—{% endif %}
               </td>
-              <td>{% if contact.next_follow_up_on %}{{ contact.next_follow_up_on|date:"d-m-y" %}{% else %}—{% endif %}</td>
-              <td>{% if contact.do_not_contact %}Yes{% else %}No{% endif %}</td>
-              <td class="crm-actions">
+              <td class="crm-col-follow-up">{% if contact.next_follow_up_on %}{{ contact.next_follow_up_on|date:"d-m-y" %}{% else %}—{% endif %}</td>
+              <td class="crm-col-sticky crm-col-sticky-dnc">{% if contact.do_not_contact %}Yes{% else %}No{% endif %}</td>
+              <td class="crm-col-sticky crm-col-sticky-actions crm-actions">
                 <a class="crm-action" href="{% url 'crm_edit' contact.pk %}?{% if crm_filter_query %}{{ crm_filter_query }}&amp;{% endif %}page={{ page_obj.number }}">Edit</a>
                 <form method="post" action="{% url 'crm_delete' contact.pk %}" class="crm-delete-form" data-crm-delete>
                   {% csrf_token %}
