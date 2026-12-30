@@ -2,7 +2,7 @@
 {% load static crm_extras %}
 
 {% block title %}CRM · Ramble{% endblock %}
-{% block body_attrs %} data-app-page="crm" data-app-shutter="off"{% endblock %}
+{% block body_attrs %} data-app-page="crm" data-app-shutter="off" data-crm-type-create-url="{% url 'crm_type_create' %}"{% endblock %}
 {% block app_title %}CRM{% endblock %}
 {% block app_trailing %}
   <a class="app-done" href="{% url 'notes:list' %}">Done</a>
@@ -262,7 +262,7 @@
                   data-crm-more-url="{{ contact.tracking_url }}"
                 >{% if contact.business_name %}{{ contact.business_name }}{% else %}<span class="crm-empty">—</span>{% endif %}</button>
               </td>
-              <td>{{ contact.get_contact_type_display|default:"—" }}</td>
+              <td>{% if contact.contact_type %}{{ contact.contact_type|crm_type_label:crm_type_labels }}{% else %}<span class="crm-empty">—</span>{% endif %}</td>
               <td class="crm-editable" data-crm-field="region" data-crm-value="{{ contact.region }}" tabindex="0" title="Click to edit">
                 <span class="crm-editable-display">{% if contact.region %}{{ contact.region }}{% else %}<span class="crm-empty">—</span>{% endif %}</span>
               </td>
@@ -537,6 +537,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/crm-modal.js' %}?v=6"></script>
+<script src="{% static 'js/crm-select.js' %}?v=1"></script>
+<script src="{% static 'js/crm-modal.js' %}?v=7"></script>
 <script src="{% static 'js/crm-inline-edit.js' %}?v=1"></script>
 {% endblock %}

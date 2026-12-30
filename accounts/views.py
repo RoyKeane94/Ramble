@@ -43,7 +43,13 @@ from .forms import (
 )
 from .formats import format_day_ordinal
 from .kpi import format_duration, user_kpis
-from .models import CrmContact, PendingSignup
+from .models import (
+    CrmContact,
+    PendingSignup,
+    crm_contact_type_choices,
+    crm_contact_type_label_map,
+    ensure_crm_contact_type,
+)
 from .apple_billing import (
     AppleBillingError,
     handle_apple_notification,
@@ -524,7 +530,7 @@ def _crm_choice_filter(request, param, choices):
 
 
 def _crm_type_filter(request):
-    return _crm_choice_filter(request, "type", CrmContact.ContactType.choices)
+    return _crm_choice_filter(request, "type", crm_contact_type_choices())
 
 
 def _crm_stage_filter(request):
@@ -713,7 +719,8 @@ def _crm_list_context(request, *, form, editing=None, crm_modal_open=False):
         "crm_modal_open": crm_modal_open,
         "crm_return_page": page_obj.number,
         "crm_type_filter": filters["contact_type"],
-        "crm_type_choices": CrmContact.ContactType.choices,
+        "crm_type_choices": crm_contact_type_choices(),
+        "crm_type_labels": crm_contact_type_label_map(),
         "crm_stage_filter": filters["stage"],
         "crm_stage_choices": CrmContact.Stage.choices,
         "crm_last_contacted_filter": filters["last_contacted"],
@@ -727,6 +734,28 @@ def _crm_list_context(request, *, form, editing=None, crm_modal_open=False):
         "crm_filter_query": filter_query,
         "crm_return_url": _crm_list_url(page=page_obj.number, **filters),
     }
+
+
+@login_required
+@require_POST
+def crm_type_create(request):
+    """Create a new CRM contact type (superuser JSON API)."""
+    _require_superuser(request)
+    label = (request.POST.get("label") or "").strip()
+    if not label:
+        return JsonResponse({"ok": False, "error": "Enter a type name."}, status=400)
+    if len(label) > 120:
+        return JsonResponse(
+            {"ok": False, "error": "Type name is too long (120 characters max)."},
+            status=400,
+        )
+    try:
+        contact_type = ensure_crm_contact_type(label)
+    except ValueError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    return JsonResponse(
+        {"ok": True, "slug": contact_type.slug, "label": contact_type.label}
+    )
 
 
 @login_required

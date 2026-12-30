@@ -209,6 +209,51 @@ class ProcessedAppleNotification(models.Model):
         return f"{self.notification_type}:{self.notification_uuid}"
 
 
+class CrmContactType(models.Model):
+    """Named CRM contact category (e.g. Celebrant, Estate agent)."""
+
+    slug = models.SlugField(max_length=32, unique=True)
+    label = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("label", "slug")
+
+    def __str__(self):
+        return self.label
+
+
+def crm_contact_type_choices():
+    return list(CrmContactType.objects.values_list("slug", "label"))
+
+
+def crm_contact_type_label_map():
+    return dict(crm_contact_type_choices())
+
+
+def crm_contact_type_slugs():
+    return {slug for slug, _label in crm_contact_type_choices()}
+
+
+def ensure_crm_contact_type(label):
+    from django.utils.text import slugify
+
+    label = (label or "").strip()
+    if not label:
+        raise ValueError("Type name is required.")
+    slug = slugify(label)[:32]
+    if not slug:
+        raise ValueError("Type name must include letters or numbers.")
+    contact_type, created = CrmContactType.objects.get_or_create(
+        slug=slug,
+        defaults={"label": label[:120]},
+    )
+    if not created and contact_type.label != label[:120]:
+        contact_type.label = label[:120]
+        contact_type.save(update_fields=["label"])
+    return contact_type
+
+
 class CrmContact(models.Model):
     """Outreach lead for the superuser-only mini CRM."""
 
@@ -230,9 +275,6 @@ class CrmContact(models.Model):
         EMAIL = "email", "Email"
         CALL = "call", "Call"
 
-    class ContactType(models.TextChoices):
-        CELEBRANT = "celebrant", "Celebrant"
-
     class OutreachEmailStatus(models.TextChoices):
         DRAFT = "draft", "Draft"
         APPROVED = "approved", "Approved"
@@ -242,7 +284,6 @@ class CrmContact(models.Model):
     contact_type = models.CharField(
         "type",
         max_length=32,
-        choices=ContactType.choices,
         blank=True,
         default="",
         db_index=True,

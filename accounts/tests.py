@@ -1099,6 +1099,22 @@ class CrmDashboardTests(TestCase):
         self.assertContains(page_two, "2 of 2")
         self.assertContains(page_one, "Analytical Engines")
 
+    def test_crm_create_contact_type(self):
+        self.client.force_login(self.superuser)
+        response = self.client.post(
+            reverse("crm_type_create"),
+            {"label": "Estate agent"},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["slug"], "estate-agent")
+        self.assertEqual(payload["label"], "Estate agent")
+
+        page = self.client.get(reverse("crm"))
+        self.assertContains(page, "Estate agent")
+        self.assertContains(page, 'value="estate-agent"')
+
     def test_crm_filters_by_type(self):
         self.client.force_login(self.superuser)
         CrmContact.objects.create(

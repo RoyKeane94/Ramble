@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils.text import slugify
 
 from .emails import send_password_reset_email
-from .models import CrmContact
+from .models import CrmContact, crm_contact_type_choices, crm_contact_type_slugs
 
 User = get_user_model()
 
@@ -339,7 +339,7 @@ class CrmContactForm(forms.ModelForm):
         self.fields["contact_type"].required = False
         self.fields["contact_type"].choices = [
             ("", "—"),
-            *CrmContact.ContactType.choices,
+            *crm_contact_type_choices(),
         ]
         self.fields["source"].required = False
         self.fields["notes"].required = False
@@ -360,6 +360,15 @@ class CrmContactForm(forms.ModelForm):
             *CrmContact.Response.choices,
         ]
         self.fields["response_reason"].required = False
+
+    def clean_contact_type(self):
+        contact_type = (self.cleaned_data.get("contact_type") or "").strip()
+        if not contact_type:
+            return ""
+        allowed = crm_contact_type_slugs()
+        if contact_type not in allowed:
+            raise forms.ValidationError("Choose a type from the list or add a new one.")
+        return contact_type
 
     def clean_website(self):
         website = (self.cleaned_data.get("website") or "").strip()

@@ -2,7 +2,14 @@ from django.contrib import admin
 
 from notes.usage import assembly_seconds_for_user
 
-from .models import CrmContact, User
+from .models import CrmContact, CrmContactType, User
+
+
+@admin.register(CrmContactType)
+class CrmContactTypeAdmin(admin.ModelAdmin):
+    list_display = ("label", "slug", "created_at")
+    search_fields = ("label", "slug")
+    prepopulated_fields = {"slug": ("label",)}
 
 
 @admin.register(CrmContact)

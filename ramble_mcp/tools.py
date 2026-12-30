@@ -45,7 +45,10 @@ CRM_FIELDS = (
 )
 CRM_STAGE_VALUES = {value for value, _label in CrmContact.Stage.choices}
 CRM_CHANNEL_VALUES = {value for value, _label in CrmContact.ContactChannel.choices}
-CRM_TYPE_VALUES = {value for value, _label in CrmContact.ContactType.choices}
+def _crm_type_values():
+    from accounts.models import crm_contact_type_slugs
+
+    return crm_contact_type_slugs()
 CRM_EMAIL_STATUS_VALUES = {
     value for value, _label in CrmContact.OutreachEmailStatus.choices
 }
@@ -365,10 +368,11 @@ def list_crm_contacts(
         )
     type_value = (contact_type or "").strip()
     if type_value:
-        if type_value not in CRM_TYPE_VALUES:
+        type_values = _crm_type_values()
+        if type_value not in type_values:
             raise ToolError(
                 "contact_type must be one of: "
-                + ", ".join(sorted(CRM_TYPE_VALUES))
+                + ", ".join(sorted(type_values))
                 + "."
             )
         contacts = contacts.filter(contact_type=type_value)
@@ -1004,7 +1008,7 @@ def _webhook_tool_definitions():
 
 def _crm_tool_definitions():
     stage_enum = sorted(CRM_STAGE_VALUES)
-    type_enum = ["", *sorted(CRM_TYPE_VALUES)]
+    type_enum = ["", *sorted(_crm_type_values())]
     channel_enum = ["", *sorted(CRM_CHANNEL_VALUES)]
     contact_props = {
         "first_name": {"type": "string"},
@@ -1110,7 +1114,7 @@ def _crm_tool_definitions():
                     "contact_type": {
                         "type": "string",
                         "description": "Filter to one contact type.",
-                        "enum": sorted(CRM_TYPE_VALUES),
+                        "enum": sorted(_crm_type_values()),
                     },
                     "stage": {
                         "type": "string",
