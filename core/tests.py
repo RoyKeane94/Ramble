@@ -184,9 +184,15 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("Disallow: /roll/", body)
         self.assertIn("Disallow: /notes/", body)
         self.assertIn("Allow: /llms.txt", body)
+        self.assertIn("Allow: /privacy/", body)
         self.assertIn("Allow: /sitemap.xml", body)
         self.assertIn("Sitemap: https://yourramble.com/sitemap.xml", body)
         self.assertIn("/llms.txt", body)
+        self.assertIn("/privacy/ and /terms/", body)
+        self.assertIn("User-agent: GPTBot", body)
+        gptbot = body.split("User-agent: GPTBot", 1)[1].split("User-agent:", 1)[0]
+        self.assertIn("Allow: /privacy/", gptbot)
+        self.assertIn("Allow: /terms/", gptbot)
 
     @override_settings(ADMIN_URL="secret-panel")
     def test_robots_txt_does_not_advertise_custom_admin_url(self):
@@ -231,7 +237,11 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("## How it works", body)
         self.assertIn("£9.99 per month", body)
         self.assertIn("600 minutes of transcription per calendar month", body)
-        self.assertIn("## Privacy", body)
+        self.assertIn("## Privacy and data", body)
+        self.assertIn("encrypted at rest", body)
+        self.assertIn("Data Processing Addendum", body)
+        self.assertIn("EU-US Data Privacy Framework", body)
+        self.assertIn("do not use your voice, recordings or notes to train AI models", body)
         self.assertIn("[Ramble](https://yourramble.com/)", body)
         self.assertIn("https://yourramble.com/privacy/", body)
         self.assertIn("https://yourramble.com/terms/", body)

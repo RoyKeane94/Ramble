@@ -152,23 +152,30 @@ def robots_txt(request):
         "Applebot-Extended",
     ]
 
+    ai_public_allows = [
+        "Allow: /",
+        "Allow: /llms.txt",
+        "Allow: /privacy/",
+        "Allow: /terms/",
+    ]
     lines = [
-        "# Ramble",
-        "# Public product pages are crawlable. Account, note, API, and admin paths are not.",
-        "# For LLMs and AI systems, start with /llms.txt",
+        "# Ramble (yourramble.com)",
+        "# Public product, blog, privacy and terms pages are crawlable.",
+        "# Account, note, API and admin paths are not.",
+        "# LLMs: use /llms.txt for product and data summary; /privacy/ and /terms/ for legal text.",
         "",
         "User-agent: *",
         *public_allows,
         *private_disallows,
         "",
-        "# AI crawlers — same public/private split; prefer /llms.txt for product context",
+        "# AI crawlers — product context via /llms.txt; data practices via /privacy/ and /terms/",
     ]
     for agent in ai_agents:
         lines.extend(
             [
                 "",
                 f"User-agent: {agent}",
-                *public_allows[:2],  # / and /llms.txt
+                *ai_public_allows,
                 *private_disallows,
             ]
         )
@@ -188,8 +195,8 @@ def sitemap_xml(request):
         ("/", "2026-12-20"),
         ("/estate-agents/", "2026-12-23"),
         ("/signup/", "2026-11-09"),
-        ("/privacy/", "2026-10-04"),
-        ("/terms/", "2026-11-06"),
+        ("/privacy/", "2026-12-31"),
+        ("/terms/", "2026-12-31"),
         ("/support/", "2026-10-06"),
         ("/blog/", "2026-11-24"),
     ]

@@ -47,19 +47,30 @@ Ramble does not join meetings, record calls, send follow-ups, create tasks or up
 
 The website offers a seven-day free trial followed by £9.99 per month. Cancel anytime. The standard allowance is 600 minutes of transcription per calendar month. Check the terms for current limits.
 
-## Privacy
+## Privacy and data
 
-Audio files are stored on the iPhone. Cloud transcription involves sending audio for processing. Transcript text is processed for tidying and stored in an EU-hosted database. Some processing may occur outside the EU. Ramble’s privacy policy says neither Ramble nor its providers train AI models on users’ notes or recordings. See the policy for processing, retention and deletion details.
+Your notes belong to you. Ramble does not sell your recordings or transcripts. Neither Ramble nor its service providers use your voice, recordings or notes to train AI models.
+
+- **EU storage** — Transcript text and account data are stored in PostgreSQL on Railway infrastructure in the EU. A Data Processing Addendum is in place with Railway.
+- **Encryption** — Data is protected in transit (TLS/HTTPS) and encrypted at rest on our EU servers. Passwords are stored only as secure hashes.
+- **Audio** — Recordings stay on your iPhone unless sent for cloud transcription. Ramble does not keep audio files on its servers after processing.
+- **Not shared** — Your Rambles are not shared with other users. Ramble does not routinely read, listen to or manually review your content.
+- **GDPR** — We process personal data in accordance with the GDPR.
+- **Third-party processing** — Cloud transcription uses Microsoft (via OpenRouter); tidying uses OpenAI. Email uses Resend; web payments use Stripe. Each processes data under their terms and our contractual arrangements.
+- **International transfers** — Some providers, including transcription, tidying, email and hosting providers, may process data outside the EU, including in the United States (for example operational logs). Where that happens, we rely on safeguards such as Standard Contractual Clauses and, where applicable, the EU-US Data Privacy Framework. Your Ramble text stored in our database remains in the EU.
+- **Deletion** — Delete individual Rambles, albums or your account in the app or on the web at any time.
+
+The website landing page summarises this under “Your notes are yours.” Authoritative detail is in the [Privacy policy]({{ home }}privacy/) (last updated 31 December 2026). [Terms of use]({{ home }}terms/) cover subscriptions, ownership and confidentiality, including EU storage and encryption at rest.
 
 ## Official links
 
-- [Ramble]({{ home }}): Product overview and pricing
+- [Ramble]({{ home }}): Product overview, pricing and data-trust summary
 - [iPhone app]({{ app_store }}): Official UK App Store listing
 - [Create an account]({{ home }}signup/): Start the web trial
 - [Sign in]({{ home }}login/): Access existing notes
 - [Support]({{ home }}support/): Get help
-- [Privacy]({{ home }}privacy/): Data processing and deletion
-- [Terms]({{ home }}terms/): Subscription and usage limits
+- [Privacy]({{ home }}privacy/): GDPR, encryption, processors, transfers, retention and deletion
+- [Terms]({{ home }}terms/): Subscription, ownership, confidentiality and usage limits
 - [Blog]({{ home }}blog/): Advice and examples
 
 ## Optional

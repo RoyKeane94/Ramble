@@ -138,8 +138,10 @@ class HomePageTests(SimpleTestCase):
         self.assertContains(response, "Stored securely in the EU")
         self.assertContains(
             response,
-            "Your notes are encrypted in transit and stored securely on EU servers. We don’t keep your audio files on our servers, and you can delete your notes or account any time.",
+            "Encrypted in transit and at rest on EU servers. Never shared with other users. Audio isn’t kept. Delete notes or your account any time.",
         )
+        self.assertContains(response, "Processed in line with GDPR")
+        self.assertContains(response, "We process your data in accordance with the GDPR.")
         self.assertContains(response, "Not used to train AI")
         self.assertContains(
             response,
@@ -249,8 +251,10 @@ class EstateAgentsLandingTests(TestCase):
         self.assertContains(response, "Stored securely in the EU")
         self.assertContains(
             response,
-            "Your notes are encrypted in transit and stored securely on EU servers. We don’t keep your audio files on our servers, and you can delete your notes or account any time.",
+            "Encrypted in transit and at rest on EU servers. Never shared with other users. Audio isn’t kept. Delete notes or your account any time.",
         )
+        self.assertContains(response, "Processed in line with GDPR")
+        self.assertContains(response, "We process your data in accordance with the GDPR.")
         self.assertContains(response, "Not used to train AI")
         self.assertContains(
             response,
