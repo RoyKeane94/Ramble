@@ -1275,6 +1275,30 @@ class CrmDashboardTests(TestCase):
         self.assertContains(not_opened, "Unopened Link Co")
         self.assertNotContains(not_opened, "Analytical Engines")
 
+    def test_crm_filters_by_bounced_outreach_email(self):
+        self.client.force_login(self.superuser)
+        self.contact.email = "ada@example.com"
+        self.contact.outreach_email_bounced = True
+        self.contact.save(update_fields=["email", "outreach_email_bounced"])
+        CrmContact.objects.create(
+            first_name="Sam",
+            business_name="Deliverable Co",
+            email="sam@example.com",
+            tracking_slug="deliverable-co",
+        )
+        bounced = self.client.get(reverse("crm"), {"bounced": "bounced"})
+        self.assertEqual(bounced.status_code, 200)
+        self.assertEqual(bounced.context["crm_bounced_filter"], "bounced")
+        self.assertContains(bounced, "Analytical Engines")
+        self.assertNotContains(bounced, "Deliverable Co")
+        self.assertContains(bounced, 'is-bounced')
+        self.assertContains(bounced, "Any bounced")
+
+        not_bounced = self.client.get(reverse("crm"), {"bounced": "not_bounced"})
+        self.assertEqual(not_bounced.status_code, 200)
+        self.assertContains(not_bounced, "Deliverable Co")
+        self.assertNotContains(not_bounced, 'is-bounced"')
+
     def test_crm_filters_by_stage_and_last_contacted(self):
         self.client.force_login(self.superuser)
         self.contact.stage = "emailed"

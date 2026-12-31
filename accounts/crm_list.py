@@ -25,6 +25,11 @@ CRM_OPENED_CHOICES = (
     ("not_opened", "Not opened"),
 )
 
+CRM_BOUNCED_CHOICES = (
+    ("bounced", "Bounced"),
+    ("not_bounced", "Not bounced"),
+)
+
 CRM_SORT_CHOICES = (
     ("name", "Name A–Z"),
     ("last_contacted_desc", "Last contacted · newest"),
@@ -42,6 +47,7 @@ def crm_queryset(
     last_contacted="",
     call="",
     opened="",
+    bounced="",
     sort=CRM_SORT_DEFAULT,
 ):
     contacts = CrmContact.objects.all()
@@ -70,6 +76,10 @@ def crm_queryset(
         contacts = contacts.filter(outreach_email_opened_at__isnull=False)
     elif opened == "not_opened":
         contacts = contacts.filter(outreach_email_opened_at__isnull=True)
+    if bounced == "bounced":
+        contacts = contacts.filter(outreach_email_bounced=True)
+    elif bounced == "not_bounced":
+        contacts = contacts.filter(outreach_email_bounced=False)
 
     name_order = ("-starred", "business_name", "first_name", "id")
     if sort == "last_contacted_desc":

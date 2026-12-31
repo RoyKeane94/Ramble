@@ -44,10 +44,11 @@ CRM_INSTRUCTIONS = (
     "Use follow_up_due_by on list for the daily due list."
 )
 BLOG_INSTRUCTIONS = (
-    " You can write blog drafts for the Ramble site: "
-    "list_blog_drafts, get_blog_draft, create_blog_draft, update_blog_draft (superuser only). "
-    "Everything you save is an unpublished draft; the user reviews and publishes it in the web editor. "
-    "You cannot publish or delete posts. Bodies use blank lines between paragraphs, "
+    " You can manage blog posts on the Ramble site: "
+    "list_blog_drafts (draft, published, or all), get_blog_draft, create_blog_draft, "
+    "update_blog_draft, publish_blog_post, unpublish_blog_post, delete_blog_post "
+    "(superuser only). New posts start as drafts; publishing requires body text. "
+    "Bodies use blank lines between paragraphs, "
     "'## Subheading' / '### Smaller subheading' lines, '- ' bullets, '1. ' numbered lists, "
     "'Q: question' / 'A: answer' FAQ items, **bold**, and [label](url) links, with no HTML. "
     "Put the direct answer to the search question in the first paragraph, use a Q&A section for "

@@ -275,6 +275,7 @@ class CrmContactForm(forms.ModelForm):
             "last_contacted_channel",
             "next_follow_up_on",
             "do_not_contact",
+            "outreach_email_bounced",
             "response",
             "response_reason",
             "tracking_slug",
@@ -289,6 +290,7 @@ class CrmContactForm(forms.ModelForm):
             "last_contacted_channel": "Last contacted channel",
             "next_follow_up_on": "Next follow-up",
             "do_not_contact": "Do not contact",
+            "outreach_email_bounced": "Bounced",
             "response": "Response",
             "response_reason": "Reason",
             "tracking_slug": "Tracking slug",
@@ -330,6 +332,7 @@ class CrmContactForm(forms.ModelForm):
                 format="%Y-%m-%d",
             ),
             "do_not_contact": forms.CheckboxInput(attrs={"class": "crm-checkbox"}),
+            "outreach_email_bounced": forms.CheckboxInput(attrs={"class": "crm-checkbox"}),
             "response": forms.Select(attrs={**CRM_NATIVE_SELECT_ATTRS}),
             "response_reason": forms.Textarea(
                 attrs={

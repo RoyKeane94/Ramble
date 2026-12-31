@@ -9,6 +9,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 
 from accounts.forms import CrmContactForm
 from accounts.crm_list import (
+    CRM_BOUNCED_CHOICES,
     CRM_CALL_CHOICES,
     CRM_LAST_CONTACTED_CHOICES,
     CRM_OPENED_CHOICES,
@@ -61,6 +62,7 @@ CRM_FIELDS = (
     "last_contacted_channel",
     "next_follow_up_on",
     "do_not_contact",
+    "outreach_email_bounced",
     "response",
     "response_reason",
     "tracking_slug",
@@ -94,6 +96,7 @@ CRM_PATCH_FIELDS = frozenset(
         "last_contacted_channel",
         "next_follow_up_on",
         "do_not_contact",
+        "outreach_email_bounced",
         "response",
         "response_reason",
         "outreach_email_subject",
@@ -139,6 +142,9 @@ BLOG_TOOL_NAMES = frozenset(
         "get_blog_draft",
         "create_blog_draft",
         "update_blog_draft",
+        "publish_blog_post",
+        "unpublish_blog_post",
+        "delete_blog_post",
     }
 )
 WEBHOOK_TOOL_NAMES = frozenset(
@@ -285,10 +291,20 @@ def blog_allowed(user, auth_method="oauth", surface="claude"):
     return crm_allowed(user, auth_method=auth_method, surface=surface)
 
 
-def list_blog_drafts(user, query="", section=None):
-    """List unpublished blog drafts, most recently edited first."""
+BLOG_LIST_STATUSES = frozenset({"draft", "published", "all"})
+
+
+def list_blog_drafts(user, query="", section=None, status="draft"):
+    """List blog posts (draft, published, or all), most recently edited first."""
     del user  # access checked by call_tool
-    posts = BlogPost.objects.filter(is_published=False).order_by("-updated_at")
+    status_value = (status or "draft").strip().lower()
+    if status_value not in BLOG_LIST_STATUSES:
+        raise ToolError("status must be one of: draft, published, all.")
+    posts = BlogPost.objects.all().order_by("-updated_at")
+    if status_value == "draft":
+        posts = posts.filter(is_published=False)
+    elif status_value == "published":
+        posts = posts.filter(is_published=True)
     if section is not None and section != "":
         posts = posts.filter(section=_blog_section(section))
     q = (query or "").strip()
@@ -302,16 +318,19 @@ def list_blog_drafts(user, query="", section=None):
             | Q(body__icontains=q)
         )
     rows = list(posts[:CRM_MAX_LIMIT])
+    serialized = [_serialize_blog_post(post, include_body=False) for post in rows]
     return {
-        "count": len(rows),
-        "drafts": [_serialize_blog_post(post, include_body=False) for post in rows],
+        "count": len(serialized),
+        "status": status_value,
+        "posts": serialized,
+        "drafts": serialized,
     }
 
 
 def get_blog_draft(user, slug="", post_id=None):
-    """Get one blog draft with its full body."""
+    """Get one blog post (draft or published) with its full body."""
     del user
-    return _serialize_blog_post(_get_blog_draft(slug, post_id))
+    return _serialize_blog_post(_get_blog_post(slug, post_id))
 
 
 def create_blog_draft(
@@ -326,7 +345,7 @@ def create_blog_draft(
     meta_description="",
     seo_notes="",
 ):
-    """Create a blog post as an unpublished draft. It can never be published over MCP."""
+    """Create a blog post as an unpublished draft (use publish_blog_post to go live)."""
     form = BlogPostForm(
         {
             "title": title or "",
@@ -365,10 +384,11 @@ def update_blog_draft(
     seo_notes=None,
     new_slug=None,
 ):
-    """Update an existing draft. Omit a field to leave it unchanged."""
+    """Update an existing draft or published post. Omit a field to leave it unchanged."""
     del user
-    post = _get_blog_draft(slug, post_id)
+    post = _get_blog_post(slug, post_id)
     data = {field: getattr(post, field) for field in BLOG_FIELDS}
+    data["is_published"] = post.is_published
     updates = {
         "title": title,
         "body": body,
@@ -383,10 +403,44 @@ def update_blog_draft(
     for key, value in updates.items():
         if value is not None:
             data[key] = value
-    form = BlogPostForm(data, instance=post, as_draft=True)
+    form = BlogPostForm(data, instance=post, as_draft=not post.is_published)
     if not form.is_valid():
         raise ToolError(_blog_form_error(form))
     return _serialize_blog_post(form.save())
+
+
+def publish_blog_post(user, slug="", post_id=None):
+    """Publish a draft (requires body text). No-op if already published."""
+    del user
+    post = _get_blog_post(slug, post_id)
+    if post.is_published:
+        return _serialize_blog_post(post)
+    data = {field: getattr(post, field) for field in BLOG_FIELDS}
+    data["is_published"] = True
+    form = BlogPostForm(data, instance=post, as_draft=False)
+    if not form.is_valid():
+        raise ToolError(_blog_form_error(form))
+    return _serialize_blog_post(form.save())
+
+
+def unpublish_blog_post(user, slug="", post_id=None):
+    """Return a published post to draft. No-op if already a draft."""
+    del user
+    post = _get_blog_post(slug, post_id)
+    if not post.is_published:
+        return _serialize_blog_post(post)
+    post.is_published = False
+    post.save(update_fields=["is_published", "updated_at"])
+    return _serialize_blog_post(post)
+
+
+def delete_blog_post(user, slug="", post_id=None):
+    """Permanently delete a blog post by slug or post_id."""
+    del user
+    post = _get_blog_post(slug, post_id)
+    payload = _serialize_blog_post(post)
+    post.delete()
+    return {"deleted": True, "post": payload}
 
 
 def get_crm_schema(user):
@@ -443,6 +497,7 @@ def get_crm_schema(user):
             "last_contacted": [value for value, _label in CRM_LAST_CONTACTED_CHOICES],
             "call": [value for value, _label in CRM_CALL_CHOICES],
             "opened": [value for value, _label in CRM_OPENED_CHOICES],
+            "bounced": [value for value, _label in CRM_BOUNCED_CHOICES],
             "sort": [value for value, _label in CRM_SORT_CHOICES],
             "sort_default": CRM_SORT_DEFAULT,
         },
@@ -488,6 +543,7 @@ def list_crm_contacts(
     last_contacted="",
     call="",
     opened="",
+    bounced="",
     sort="",
     starred=None,
     source="",
@@ -515,6 +571,7 @@ def list_crm_contacts(
     )
     call_value = _crm_list_filter(call, "call", CRM_CALL_CHOICES)
     opened_value = _crm_list_filter(opened, "opened", CRM_OPENED_CHOICES)
+    bounced_value = _crm_list_filter(bounced, "bounced", CRM_BOUNCED_CHOICES)
     sort_value = _crm_list_sort(sort)
 
     contacts = _crm_contacts_matching_filters(
@@ -527,6 +584,7 @@ def list_crm_contacts(
         last_contacted=last_contacted_value,
         call=call_value,
         opened=opened_value,
+        bounced=bounced_value,
         sort=sort_value,
         starred=starred,
         source=source,
@@ -574,6 +632,7 @@ def create_crm_contact(
     last_contacted_channel="",
     next_follow_up_on="",
     do_not_contact=False,
+    outreach_email_bounced=False,
     response="",
     response_reason="",
     outreach_email_subject="",
@@ -605,6 +664,7 @@ def create_crm_contact(
         last_contacted_channel=last_contacted_channel,
         next_follow_up_on=next_follow_up_on,
         do_not_contact=do_not_contact,
+        outreach_email_bounced=outreach_email_bounced,
         response=response,
         response_reason=response_reason,
         outreach_email_subject=outreach_email_subject,
@@ -656,6 +716,7 @@ def update_crm_contact(
     last_contacted_channel=None,
     next_follow_up_on=None,
     do_not_contact=None,
+    outreach_email_bounced=None,
     response=None,
     response_reason=None,
     outreach_email_subject=None,
@@ -690,6 +751,7 @@ def update_crm_contact(
         last_contacted_channel=last_contacted_channel,
         next_follow_up_on=next_follow_up_on,
         do_not_contact=do_not_contact,
+        outreach_email_bounced=outreach_email_bounced,
         response=response,
         response_reason=response_reason,
         outreach_email_subject=outreach_email_subject,
@@ -717,6 +779,7 @@ def bulk_update_crm_contacts(
     last_contacted="",
     call="",
     opened="",
+    bounced="",
     sort="",
     starred=None,
     source="",
@@ -746,6 +809,7 @@ def bulk_update_crm_contacts(
         last_contacted=last_contacted,
         call=call,
         opened=opened,
+        bounced=bounced,
         sort=sort,
         starred=starred,
         source=source,
@@ -1039,6 +1103,9 @@ def call_tool(user, name, arguments, auth_method="oauth", surface="claude"):
         "get_blog_draft": get_blog_draft,
         "create_blog_draft": create_blog_draft,
         "update_blog_draft": update_blog_draft,
+        "publish_blog_post": publish_blog_post,
+        "unpublish_blog_post": unpublish_blog_post,
+        "delete_blog_post": delete_blog_post,
     }
     handler = handlers.get(name)
     if handler is None:
@@ -1275,7 +1342,8 @@ def _blog_tool_definitions():
         {
             "name": "list_blog_drafts",
             "description": (
-                "List unpublished blog drafts (most recently edited first), without bodies. "
+                "List blog posts (most recently edited first), without bodies. "
+                "Default status is draft; use published or all to include live posts. "
                 "Optional query matches title, heading, slug and body."
             ),
             "inputSchema": {
@@ -1287,21 +1355,27 @@ def _blog_tool_definitions():
                         "description": "Filter to one section.",
                         "enum": section_enum,
                     },
+                    "status": {
+                        "type": "string",
+                        "description": "Which posts to return (default draft).",
+                        "enum": sorted(BLOG_LIST_STATUSES),
+                    },
                 },
             },
             "annotations": {"readOnlyHint": True, "idempotentHint": True},
         },
         {
             "name": "get_blog_draft",
-            "description": "Get one blog draft with its full body, by slug or post_id.",
+            "description": (
+                "Get one blog post (draft or published) with its full body, by slug or post_id."
+            ),
             "inputSchema": {"type": "object", "properties": id_props},
             "annotations": {"readOnlyHint": True, "idempotentHint": True},
         },
         {
             "name": "create_blog_draft",
             "description": (
-                "Save a new blog post as a DRAFT. Drafts are not public; the user reviews and "
-                "publishes them in the Ramble web editor. Publishing is not possible over MCP. "
+                "Save a new blog post as a draft. Use publish_blog_post when it is ready to go live. "
                 "Requires a title. The slug is derived from the title if omitted."
             ),
             "inputSchema": {
@@ -1324,9 +1398,9 @@ def _blog_tool_definitions():
         {
             "name": "update_blog_draft",
             "description": (
-                "Update an existing blog DRAFT, identified by slug or post_id. Pass only the "
-                "fields to change; pass an empty string to clear an optional field. "
-                "Published posts cannot be edited over MCP."
+                "Update an existing blog post (draft or published), identified by slug or post_id. "
+                "Pass only the fields to change; pass an empty string to clear an optional field. "
+                "Use publish_blog_post or unpublish_blog_post to change visibility."
             ),
             "inputSchema": {
                 "type": "object",
@@ -1340,6 +1414,42 @@ def _blog_tool_definitions():
                 "readOnlyHint": False,
                 "idempotentHint": True,
                 "destructiveHint": False,
+            },
+        },
+        {
+            "name": "publish_blog_post",
+            "description": (
+                "Publish a draft so it is public. Requires non-empty body text (same rules as the "
+                "web editor). Identify the post by slug or post_id."
+            ),
+            "inputSchema": {"type": "object", "properties": id_props},
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": True,
+                "destructiveHint": False,
+            },
+        },
+        {
+            "name": "unpublish_blog_post",
+            "description": (
+                "Return a published post to draft (stays in the database). "
+                "Identify the post by slug or post_id."
+            ),
+            "inputSchema": {"type": "object", "properties": id_props},
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": True,
+                "destructiveHint": False,
+            },
+        },
+        {
+            "name": "delete_blog_post",
+            "description": "Permanently delete a blog post by slug or post_id.",
+            "inputSchema": {"type": "object", "properties": id_props},
+            "annotations": {
+                "readOnlyHint": False,
+                "idempotentHint": True,
+                "destructiveHint": True,
             },
         },
     ]
@@ -1451,6 +1561,10 @@ def _crm_tool_definitions():
             "type": "boolean",
             "description": "True if they asked to be left alone.",
         },
+        "outreach_email_bounced": {
+            "type": "boolean",
+            "description": "True if the outreach email address bounced.",
+        },
         "starred": {
             "type": "boolean",
             "description": "Star this contact in the CRM list.",
@@ -1517,6 +1631,10 @@ def _crm_tool_definitions():
         "opened": {
             "type": "string",
             "enum": [value for value, _label in CRM_OPENED_CHOICES],
+        },
+        "bounced": {
+            "type": "string",
+            "enum": [value for value, _label in CRM_BOUNCED_CHOICES],
         },
         "sort": {
             "type": "string",
@@ -2081,6 +2199,7 @@ def _crm_patch_to_form_data(patch, base=None, partial=False):
     else:
         data = {field: "" for field in CRM_FIELDS}
         data["do_not_contact"] = False
+        data["outreach_email_bounced"] = False
 
     for key, value in patch.items():
         if key in CRM_FIELDS:
@@ -2103,6 +2222,15 @@ def _crm_patch_to_form_data(patch, base=None, partial=False):
             data["do_not_contact"] = _as_bool(value, "do_not_contact")
     elif not partial and base is None:
         data["do_not_contact"] = False
+
+    if "outreach_email_bounced" in data:
+        value = data["outreach_email_bounced"]
+        if value is None:
+            data["outreach_email_bounced"] = False
+        else:
+            data["outreach_email_bounced"] = _as_bool(value, "outreach_email_bounced")
+    elif not partial and base is None:
+        data["outreach_email_bounced"] = False
 
     return data, outreach, starred_val
 
@@ -2260,6 +2388,7 @@ def _serialize_crm_contact(contact):
         if contact.next_follow_up_on
         else None,
         "do_not_contact": contact.do_not_contact,
+        "outreach_email_bounced": contact.outreach_email_bounced,
         "starred": contact.starred,
         "response": contact.response,
         "response_label": contact.get_response_display() if contact.response else "",
@@ -2293,7 +2422,7 @@ def _blog_section(value):
     return section
 
 
-def _get_blog_draft(slug="", post_id=None):
+def _get_blog_post(slug="", post_id=None):
     slug = (slug or "").strip()
     if post_id not in (None, ""):
         try:
@@ -2309,10 +2438,6 @@ def _get_blog_draft(slug="", post_id=None):
             raise ToolError(f"No blog post with slug {slug!r}.")
     else:
         raise ToolError("Pass slug or post_id.")
-    if post.is_published:
-        raise ToolError(
-            f"{post.slug!r} is published. Only drafts can be read or changed over MCP."
-        )
     return post
 
 
@@ -2332,6 +2457,7 @@ def _serialize_blog_post(post, include_body=True):
         "word_count": len(post.body.split()),
         "preview_url": public_absolute_url(post.get_absolute_url()),
         "edit_url": public_absolute_url(post.get_edit_url()),
+        "published_at": _iso(post.published_at) if post.published_at else None,
         "created_at": _iso(post.created_at),
         "updated_at": _iso(post.updated_at),
     }
@@ -2463,6 +2589,7 @@ def _crm_has_bulk_narrowing_filter(
     last_contacted="",
     call="",
     opened="",
+    bounced="",
     starred=None,
     source="",
     min_contact_id=None,
@@ -2476,7 +2603,12 @@ def _crm_has_bulk_narrowing_filter(
         return True
     if (follow_up_due_by or "").strip() or (outreach_email_status or "").strip():
         return True
-    if (last_contacted or "").strip() or (call or "").strip() or (opened or "").strip():
+    if (
+        (last_contacted or "").strip()
+        or (call or "").strip()
+        or (opened or "").strip()
+        or (bounced or "").strip()
+    ):
         return True
     if starred is not None and starred != "":
         return True
@@ -2497,6 +2629,7 @@ def _crm_bulk_target_contacts(
     last_contacted="",
     call="",
     opened="",
+    bounced="",
     sort="",
     starred=None,
     source="",
@@ -2552,6 +2685,7 @@ def _crm_bulk_target_contacts(
         last_contacted=last_contacted,
         call=call,
         opened=opened,
+        bounced=bounced,
         starred=starred,
         source=source,
         min_contact_id=min_contact_id,
@@ -2571,6 +2705,7 @@ def _crm_bulk_target_contacts(
             last_contacted=last_contacted,
             call=call,
             opened=opened,
+            bounced=bounced,
             sort=sort,
             starred=starred,
             source=source,
@@ -2620,6 +2755,7 @@ def _crm_contacts_matching_filters(
     last_contacted="",
     call="",
     opened="",
+    bounced="",
     sort="",
     starred=None,
     source="",
@@ -2639,6 +2775,7 @@ def _crm_contacts_matching_filters(
     )
     call_value = _crm_list_filter(call, "call", CRM_CALL_CHOICES)
     opened_value = _crm_list_filter(opened, "opened", CRM_OPENED_CHOICES)
+    bounced_value = _crm_list_filter(bounced, "bounced", CRM_BOUNCED_CHOICES)
     sort_value = _crm_list_sort(sort)
 
     contacts = crm_queryset(
@@ -2647,6 +2784,7 @@ def _crm_contacts_matching_filters(
         last_contacted=last_contacted_value,
         call=call_value,
         opened=opened_value,
+        bounced=bounced_value,
         sort=sort_value,
     )
     q = (query or "").strip()

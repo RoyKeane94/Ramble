@@ -664,11 +664,11 @@ class McpTests(TestCase):
             "get_blog_draft",
             "create_blog_draft",
             "update_blog_draft",
+            "publish_blog_post",
+            "unpublish_blog_post",
+            "delete_blog_post",
         ):
             self.assertIn(name, names)
-        # No tool can publish or delete.
-        self.assertNotIn("publish_blog_post", names)
-        self.assertNotIn("delete_blog_draft", names)
 
         def grok(name, arguments):
             return self.call(name, arguments, token=token, path="/mcp/grok")
@@ -733,11 +733,57 @@ class McpTests(TestCase):
             is_published=True,
             published_at=timezone.now(),
         )
-        self.assertTrue(grok("update_blog_draft", {"slug": "live", "body": "Hacked"})["isError"])
-        self.assertTrue(grok("get_blog_draft", {"slug": "live"})["isError"])
-        live.refresh_from_db()
-        self.assertEqual(live.body, "Public.")
+        published_list = grok(
+            "list_blog_drafts", {"status": "published"}
+        )["structuredContent"]
+        self.assertEqual(published_list["count"], 1)
+        self.assertEqual(published_list["posts"][0]["slug"], "live")
         self.assertEqual(grok("list_blog_drafts", {})["structuredContent"]["count"], 2)
+
+        fetched_live = grok("get_blog_draft", {"slug": "live"})["structuredContent"]
+        self.assertEqual(fetched_live["status"], "published")
+        self.assertEqual(fetched_live["body"], "Public.")
+
+        edited_live = grok(
+            "update_blog_draft", {"slug": "live", "body": "Updated public copy."}
+        )["structuredContent"]
+        self.assertEqual(edited_live["status"], "published")
+        self.assertEqual(edited_live["body"], "Updated public copy.")
+        live.refresh_from_db()
+        self.assertTrue(live.is_published)
+        self.assertEqual(live.body, "Updated public copy.")
+
+        unpublished = grok("unpublish_blog_post", {"slug": "live"})["structuredContent"]
+        self.assertEqual(unpublished["status"], "draft")
+        self.assertTrue(unpublished["published_at"])
+        live.refresh_from_db()
+        self.assertFalse(live.is_published)
+
+        republic = grok("publish_blog_post", {"post_id": live.pk})["structuredContent"]
+        self.assertEqual(republic["status"], "published")
+        self.assertIsNotNone(republic["published_at"])
+        live.refresh_from_db()
+        self.assertTrue(live.is_published)
+
+        published_voice = grok(
+            "publish_blog_post", {"slug": "voice-notes-for-celebrants"}
+        )["structuredContent"]
+        self.assertEqual(published_voice["status"], "published")
+        self.assertIsNotNone(BlogPost.objects.get(pk=post.pk).published_at)
+
+        empty = BlogPost.objects.create(
+            title="Empty",
+            slug="empty-body",
+            body="",
+            is_published=False,
+        )
+        self.assertTrue(grok("publish_blog_post", {"slug": "empty-body"})["isError"])
+
+        deleted = grok("delete_blog_post", {"slug": "sneaky"})["structuredContent"]
+        self.assertTrue(deleted["deleted"])
+        self.assertEqual(deleted["post"]["slug"], "sneaky")
+        self.assertFalse(BlogPost.objects.filter(slug="sneaky").exists())
+        self.assertTrue(BlogPost.objects.filter(pk=empty.pk).exists())
 
     def test_grok_mcp_rejects_oauth_token(self):
         from ramble_mcp.models import OAuthAccessToken, OAuthClient, hash_secret

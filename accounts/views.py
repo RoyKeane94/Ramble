@@ -43,6 +43,7 @@ from .forms import (
 from .crm_list import (
     CRM_CALL_CHOICES,
     CRM_LAST_CONTACTED_CHOICES,
+    CRM_BOUNCED_CHOICES,
     CRM_OPENED_CHOICES,
     CRM_SORT_CHOICES,
     CRM_SORT_DEFAULT,
@@ -527,6 +528,10 @@ def _crm_opened_filter(request):
     return _crm_choice_filter(request, "opened", CRM_OPENED_CHOICES)
 
 
+def _crm_bounced_filter(request):
+    return _crm_choice_filter(request, "bounced", CRM_BOUNCED_CHOICES)
+
+
 def _crm_sort(request):
     value = (request.GET.get("sort") or request.POST.get("sort") or "").strip()
     allowed = {choice for choice, _label in CRM_SORT_CHOICES}
@@ -542,6 +547,7 @@ def _crm_filters(request):
         "last_contacted": _crm_last_contacted_filter(request),
         "call": _crm_call_filter(request),
         "opened": _crm_opened_filter(request),
+        "bounced": _crm_bounced_filter(request),
         "sort": _crm_sort(request),
     }
 
@@ -552,6 +558,7 @@ def _crm_filter_params(
     last_contacted="",
     call="",
     opened="",
+    bounced="",
     sort=CRM_SORT_DEFAULT,
 ):
     params = {}
@@ -565,6 +572,8 @@ def _crm_filter_params(
         params["call"] = call
     if opened:
         params["opened"] = opened
+    if bounced:
+        params["bounced"] = bounced
     if sort and sort != CRM_SORT_DEFAULT:
         params["sort"] = sort
     return params
@@ -577,6 +586,7 @@ def _crm_list_url(
     last_contacted="",
     call="",
     opened="",
+    bounced="",
     sort=CRM_SORT_DEFAULT,
 ):
     url = reverse("crm")
@@ -586,6 +596,7 @@ def _crm_list_url(
         last_contacted=last_contacted,
         call=call,
         opened=opened,
+        bounced=bounced,
         sort=sort,
     )
     try:
@@ -626,6 +637,8 @@ def _crm_list_context(request, *, form, editing=None, crm_modal_open=False):
         "crm_call_choices": CRM_CALL_CHOICES,
         "crm_opened_filter": filters["opened"],
         "crm_opened_choices": CRM_OPENED_CHOICES,
+        "crm_bounced_filter": filters["bounced"],
+        "crm_bounced_choices": CRM_BOUNCED_CHOICES,
         "crm_sort": filters["sort"],
         "crm_sort_choices": CRM_SORT_CHOICES,
         "crm_filter_query": filter_query,

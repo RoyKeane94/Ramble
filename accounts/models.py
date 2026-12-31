@@ -340,6 +340,7 @@ class CrmContact(models.Model):
     )
     outreach_email_open_started_at = models.DateTimeField(null=True, blank=True)
     outreach_email_opened_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    outreach_email_bounced = models.BooleanField(default=False, db_index=True)
     tracking_slug = models.SlugField(max_length=64, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

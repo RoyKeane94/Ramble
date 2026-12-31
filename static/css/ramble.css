@@ -6823,6 +6823,10 @@ textarea.crm-input {
   color: #1f6b3a;
 }
 
+.crm-open-badge.is-bounced {
+  color: #9b2335;
+}
+
 .crm-open-cell {
   min-width: 140px;
 }
