@@ -30,6 +30,8 @@ CRM_BOUNCED_CHOICES = (
     ("not_bounced", "Not bounced"),
 )
 
+CRM_RESPONSE_CHOICES = (("none", "No response"), *CrmContact.Response.choices)
+
 CRM_SORT_CHOICES = (
     ("name", "Name A–Z"),
     ("last_contacted_desc", "Last contacted · newest"),
@@ -48,6 +50,7 @@ def crm_queryset(
     call="",
     opened="",
     bounced="",
+    response="",
     sort=CRM_SORT_DEFAULT,
 ):
     contacts = CrmContact.objects.all()
@@ -80,6 +83,10 @@ def crm_queryset(
         contacts = contacts.filter(outreach_email_bounced=True)
     elif bounced == "not_bounced":
         contacts = contacts.filter(outreach_email_bounced=False)
+    if response == "none":
+        contacts = contacts.filter(response="")
+    elif response:
+        contacts = contacts.filter(response=response)
 
     name_order = ("-starred", "business_name", "first_name", "id")
     if sort == "last_contacted_desc":

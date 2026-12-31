@@ -1299,6 +1299,29 @@ class CrmDashboardTests(TestCase):
         self.assertContains(not_bounced, "Deliverable Co")
         self.assertNotContains(not_bounced, 'is-bounced"')
 
+    def test_crm_filters_by_response(self):
+        self.client.force_login(self.superuser)
+        self.contact.response = CrmContact.Response.DECLINED
+        self.contact.response_reason = "Not interested"
+        self.contact.save(update_fields=["response", "response_reason"])
+        CrmContact.objects.create(
+            first_name="Sam",
+            business_name="No Response Co",
+            tracking_slug="no-response-co",
+        )
+        declined = self.client.get(reverse("crm"), {"response": "declined"})
+        self.assertEqual(declined.status_code, 200)
+        self.assertEqual(declined.context["crm_response_filter"], "declined")
+        self.assertContains(declined, "Declined")
+        self.assertNotContains(declined, "No Response Co")
+        self.assertContains(declined, 'name="response"')
+        self.assertContains(declined, "Any response")
+
+        none = self.client.get(reverse("crm"), {"response": "none"})
+        self.assertEqual(none.context["crm_response_filter"], "none")
+        self.assertContains(none, "No Response Co")
+        self.assertNotContains(none, "Analytical Engines")
+
     def test_crm_filters_by_stage_and_last_contacted(self):
         self.client.force_login(self.superuser)
         self.contact.stage = "emailed"
@@ -1367,11 +1390,6 @@ class CrmDashboardTests(TestCase):
     )
     def test_crm_outreach_email_draft_and_approve(self):
         self.client.force_login(self.superuser)
-        listed = self.client.get(reverse("crm"))
-        self.assertContains(listed, "Outreach email")
-        self.assertContains(listed, "Add")
-        self.assertContains(listed, reverse("crm_email_save", args=[self.contact.pk]))
-        self.assertContains(listed, reverse("crm_email_approve", args=[self.contact.pk]))
 
         save = self.client.post(
             reverse("crm_email_save", args=[self.contact.pk]),
@@ -1392,11 +1410,10 @@ class CrmDashboardTests(TestCase):
         )
 
         drafted = self.client.get(reverse("crm"))
-        self.assertContains(drafted, "Draft")
-        self.assertContains(drafted, "Thought of you")
         self.assertContains(drafted, ">Opened</th>")
         self.assertContains(drafted, "crm-open-badge")
         self.assertContains(drafted, ">No</span>")
+        self.assertNotContains(drafted, "Outreach email")
 
         approve = self.client.post(
             reverse("crm_email_approve", args=[self.contact.pk]),
@@ -1410,7 +1427,7 @@ class CrmDashboardTests(TestCase):
         self.contact.refresh_from_db()
         self.assertEqual(self.contact.outreach_email_status, "approved")
         approved = self.client.get(reverse("crm"))
-        self.assertContains(approved, "Approved")
+        self.assertContains(approved, "crm-open-badge")
 
     def test_crm_tracking_open_requires_three_seconds(self):
         from django.utils import timezone

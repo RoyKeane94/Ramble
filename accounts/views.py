@@ -45,6 +45,7 @@ from .crm_list import (
     CRM_LAST_CONTACTED_CHOICES,
     CRM_BOUNCED_CHOICES,
     CRM_OPENED_CHOICES,
+    CRM_RESPONSE_CHOICES,
     CRM_SORT_CHOICES,
     CRM_SORT_DEFAULT,
     crm_queryset as _crm_queryset,
@@ -532,6 +533,10 @@ def _crm_bounced_filter(request):
     return _crm_choice_filter(request, "bounced", CRM_BOUNCED_CHOICES)
 
 
+def _crm_response_filter(request):
+    return _crm_choice_filter(request, "response", CRM_RESPONSE_CHOICES)
+
+
 def _crm_sort(request):
     value = (request.GET.get("sort") or request.POST.get("sort") or "").strip()
     allowed = {choice for choice, _label in CRM_SORT_CHOICES}
@@ -548,6 +553,7 @@ def _crm_filters(request):
         "call": _crm_call_filter(request),
         "opened": _crm_opened_filter(request),
         "bounced": _crm_bounced_filter(request),
+        "response": _crm_response_filter(request),
         "sort": _crm_sort(request),
     }
 
@@ -559,6 +565,7 @@ def _crm_filter_params(
     call="",
     opened="",
     bounced="",
+    response="",
     sort=CRM_SORT_DEFAULT,
 ):
     params = {}
@@ -574,6 +581,8 @@ def _crm_filter_params(
         params["opened"] = opened
     if bounced:
         params["bounced"] = bounced
+    if response:
+        params["response"] = response
     if sort and sort != CRM_SORT_DEFAULT:
         params["sort"] = sort
     return params
@@ -587,6 +596,7 @@ def _crm_list_url(
     call="",
     opened="",
     bounced="",
+    response="",
     sort=CRM_SORT_DEFAULT,
 ):
     url = reverse("crm")
@@ -597,6 +607,7 @@ def _crm_list_url(
         call=call,
         opened=opened,
         bounced=bounced,
+        response=response,
         sort=sort,
     )
     try:
@@ -639,6 +650,8 @@ def _crm_list_context(request, *, form, editing=None, crm_modal_open=False):
         "crm_opened_choices": CRM_OPENED_CHOICES,
         "crm_bounced_filter": filters["bounced"],
         "crm_bounced_choices": CRM_BOUNCED_CHOICES,
+        "crm_response_filter": filters["response"],
+        "crm_response_choices": CRM_RESPONSE_CHOICES,
         "crm_sort": filters["sort"],
         "crm_sort_choices": CRM_SORT_CHOICES,
         "crm_filter_query": filter_query,

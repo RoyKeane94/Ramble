@@ -6827,8 +6827,13 @@ textarea.crm-input {
   color: #9b2335;
 }
 
-.crm-open-cell {
-  min-width: 140px;
+.crm-open-cell,
+.crm-table .crm-col-opened {
+  width: 3.25rem;
+  min-width: 3.25rem;
+  max-width: 3.5rem;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .crm-open-link {
@@ -6922,10 +6927,11 @@ textarea.crm-input {
   --crm-actions-col-width: 8.25rem;
 }
 
-.crm-table .crm-col-follow-up {
-  max-width: 6.5rem;
+.crm-table .crm-col-response {
+  max-width: 7rem;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .crm-table .crm-col-sticky {

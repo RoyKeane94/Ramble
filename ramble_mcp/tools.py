@@ -11,6 +11,7 @@ from accounts.forms import CrmContactForm
 from accounts.crm_list import (
     CRM_BOUNCED_CHOICES,
     CRM_CALL_CHOICES,
+    CRM_RESPONSE_CHOICES,
     CRM_LAST_CONTACTED_CHOICES,
     CRM_OPENED_CHOICES,
     CRM_SORT_CHOICES,
@@ -498,6 +499,7 @@ def get_crm_schema(user):
             "call": [value for value, _label in CRM_CALL_CHOICES],
             "opened": [value for value, _label in CRM_OPENED_CHOICES],
             "bounced": [value for value, _label in CRM_BOUNCED_CHOICES],
+            "response": [value for value, _label in CRM_RESPONSE_CHOICES],
             "sort": [value for value, _label in CRM_SORT_CHOICES],
             "sort_default": CRM_SORT_DEFAULT,
         },
@@ -544,6 +546,7 @@ def list_crm_contacts(
     call="",
     opened="",
     bounced="",
+    response="",
     sort="",
     starred=None,
     source="",
@@ -572,6 +575,7 @@ def list_crm_contacts(
     call_value = _crm_list_filter(call, "call", CRM_CALL_CHOICES)
     opened_value = _crm_list_filter(opened, "opened", CRM_OPENED_CHOICES)
     bounced_value = _crm_list_filter(bounced, "bounced", CRM_BOUNCED_CHOICES)
+    response_value = _crm_list_filter(response, "response", CRM_RESPONSE_CHOICES)
     sort_value = _crm_list_sort(sort)
 
     contacts = _crm_contacts_matching_filters(
@@ -585,6 +589,7 @@ def list_crm_contacts(
         call=call_value,
         opened=opened_value,
         bounced=bounced_value,
+        response=response_value,
         sort=sort_value,
         starred=starred,
         source=source,
@@ -780,6 +785,7 @@ def bulk_update_crm_contacts(
     call="",
     opened="",
     bounced="",
+    response="",
     sort="",
     starred=None,
     source="",
@@ -810,6 +816,7 @@ def bulk_update_crm_contacts(
         call=call,
         opened=opened,
         bounced=bounced,
+        response=response,
         sort=sort,
         starred=starred,
         source=source,
@@ -1635,6 +1642,10 @@ def _crm_tool_definitions():
         "bounced": {
             "type": "string",
             "enum": [value for value, _label in CRM_BOUNCED_CHOICES],
+        },
+        "response": {
+            "type": "string",
+            "enum": [value for value, _label in CRM_RESPONSE_CHOICES],
         },
         "sort": {
             "type": "string",
@@ -2590,6 +2601,7 @@ def _crm_has_bulk_narrowing_filter(
     call="",
     opened="",
     bounced="",
+    response="",
     starred=None,
     source="",
     min_contact_id=None,
@@ -2608,6 +2620,7 @@ def _crm_has_bulk_narrowing_filter(
         or (call or "").strip()
         or (opened or "").strip()
         or (bounced or "").strip()
+        or (response or "").strip()
     ):
         return True
     if starred is not None and starred != "":
@@ -2630,6 +2643,7 @@ def _crm_bulk_target_contacts(
     call="",
     opened="",
     bounced="",
+    response="",
     sort="",
     starred=None,
     source="",
@@ -2686,6 +2700,7 @@ def _crm_bulk_target_contacts(
         call=call,
         opened=opened,
         bounced=bounced,
+        response=response,
         starred=starred,
         source=source,
         min_contact_id=min_contact_id,
@@ -2706,6 +2721,7 @@ def _crm_bulk_target_contacts(
             call=call,
             opened=opened,
             bounced=bounced,
+            response=response,
             sort=sort,
             starred=starred,
             source=source,
@@ -2756,6 +2772,7 @@ def _crm_contacts_matching_filters(
     call="",
     opened="",
     bounced="",
+    response="",
     sort="",
     starred=None,
     source="",
@@ -2776,6 +2793,7 @@ def _crm_contacts_matching_filters(
     call_value = _crm_list_filter(call, "call", CRM_CALL_CHOICES)
     opened_value = _crm_list_filter(opened, "opened", CRM_OPENED_CHOICES)
     bounced_value = _crm_list_filter(bounced, "bounced", CRM_BOUNCED_CHOICES)
+    response_value = _crm_list_filter(response, "response", CRM_RESPONSE_CHOICES)
     sort_value = _crm_list_sort(sort)
 
     contacts = crm_queryset(
@@ -2785,6 +2803,7 @@ def _crm_contacts_matching_filters(
         call=call_value,
         opened=opened_value,
         bounced=bounced_value,
+        response=response_value,
         sort=sort_value,
     )
     q = (query or "").strip()

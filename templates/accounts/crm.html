@@ -70,6 +70,15 @@
             </select>
           </label>
           <label class="crm-filter">
+            <span class="visually-hidden">Response</span>
+            <select class="crm-filter-select" name="response" aria-label="Filter by response">
+              <option value="">Any response</option>
+              {% for value, label in crm_response_choices %}
+              <option value="{{ value }}"{% if crm_response_filter == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="crm-filter">
             <span class="visually-hidden">Sort</span>
             <select class="crm-filter-select" name="sort" aria-label="Sort contacts">
               {% for value, label in crm_sort_choices %}
@@ -141,6 +150,7 @@
             {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
             {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
             {% if crm_bounced_filter %}<input type="hidden" name="bounced" value="{{ crm_bounced_filter }}">{% endif %}
+            {% if crm_response_filter %}<input type="hidden" name="response" value="{{ crm_response_filter }}">{% endif %}
             {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
             <button type="submit" class="btn btn-primary crm-mobile-call-btn">Log call</button>
           </form>
@@ -188,13 +198,11 @@
               <th>Type</th>
               <th>Region</th>
               <th>Country</th>
-              <th>Outreach email</th>
-              <th>Opened</th>
+              <th class="crm-col-opened">Opened</th>
               <th>Bounced</th>
-              <th>Notes</th>
+              <th>Response</th>
               <th>Stage</th>
               <th>Last contacted</th>
-              <th class="crm-col-follow-up">Next follow-up</th>
               <th class="crm-col-sticky crm-col-sticky-dnc">Do not contact</th>
               <th class="crm-col-sticky crm-col-sticky-actions"><span class="visually-hidden">Actions</span></th>
             </tr>
@@ -222,6 +230,7 @@
                   {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
                   {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
             {% if crm_bounced_filter %}<input type="hidden" name="bounced" value="{{ crm_bounced_filter }}">{% endif %}
+            {% if crm_response_filter %}<input type="hidden" name="response" value="{{ crm_response_filter }}">{% endif %}
                   {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
                   <button
                     type="submit"
@@ -281,79 +290,9 @@
               <td class="crm-editable" data-crm-field="country" data-crm-value="{{ contact.country }}" tabindex="0" title="Click to edit">
                 <span class="crm-editable-display">{% if contact.country %}{{ contact.country }}{% else %}<span class="crm-empty">—</span>{% endif %}</span>
               </td>
-              <td class="crm-tip-cell crm-email-cell">
-                <div class="crm-hover-tip crm-email-tip" tabindex="0">
-                  <span class="crm-hover-tip-trigger{% if contact.outreach_email_status == 'approved' %} is-approved{% elif contact.outreach_email_status == 'draft' or contact.outreach_email_body or contact.outreach_email_subject %} is-draft{% endif %}">
-                    {% if contact.outreach_email_status == 'approved' %}
-                      Approved
-                    {% elif contact.outreach_email_status == 'draft' or contact.outreach_email_body or contact.outreach_email_subject %}
-                      Draft
-                    {% else %}
-                      Add
-                    {% endif %}
-                  </span>
-                  <div class="crm-hover-tip-panel crm-email-panel" role="dialog" aria-label="Outreach email">
-                    <form method="post" action="{% url 'crm_email_save' contact.pk %}" class="crm-email-form">
-                      {% csrf_token %}
-                      <input type="hidden" name="page" value="{{ page_obj.number }}">
-                      {% if crm_type_filter %}<input type="hidden" name="type" value="{{ crm_type_filter }}">{% endif %}
-                      {% if crm_stage_filter %}<input type="hidden" name="stage" value="{{ crm_stage_filter }}">{% endif %}
-                      {% if crm_last_contacted_filter %}<input type="hidden" name="last_contacted" value="{{ crm_last_contacted_filter }}">{% endif %}
-                      {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
-                      {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
-            {% if crm_bounced_filter %}<input type="hidden" name="bounced" value="{{ crm_bounced_filter }}">{% endif %}
-                      {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
-                      <label class="crm-email-field">
-                        <span class="crm-label">Subject</span>
-                        <input
-                          class="field crm-input"
-                          type="text"
-                          name="outreach_email_subject"
-                          value="{{ contact.outreach_email_subject }}"
-                          placeholder="Subject"
-                          maxlength="255"
-                        >
-                      </label>
-                      <label class="crm-email-field">
-                        <span class="crm-label">Email</span>
-                        <textarea
-                          class="field crm-input crm-email-body"
-                          name="outreach_email_body"
-                          rows="8"
-                          placeholder="Draft outreach email"
-                        >{{ contact.outreach_email_body }}</textarea>
-                      </label>
-                      {% if contact.tracking_url %}
-                      <p class="crm-email-tracking">
-                        Tracking link (auto-added on save):
-                        <a class="crm-link" href="{{ contact.tracking_url }}" target="_blank" rel="noopener noreferrer">{{ contact.tracking_url }}</a>
-                      </p>
-                      {% endif %}
-                      <p class="crm-email-open-line">
-                        {% if contact.outreach_email_opened %}
-                          Opened {{ contact.outreach_email_opened_at|date:"d-m-y H:i" }}
-                        {% else %}
-                          Not opened yet (counts after 3s on the tracking link)
-                        {% endif %}
-                      </p>
-                      <div class="crm-email-actions">
-                        <button type="submit" class="btn btn-ghost crm-email-btn">Save draft</button>
-                        <button
-                          type="submit"
-                          class="btn btn-primary crm-email-btn"
-                          formaction="{% url 'crm_email_approve' contact.pk %}"
-                        >Approve</button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
-              </td>
               <td class="crm-open-cell">
                 {% if contact.outreach_email_opened %}
                 <span class="crm-open-badge is-opened" title="{{ contact.outreach_email_opened_at|date:'d-m-y H:i' }}">Yes</span>
-                {% if contact.tracking_url %}
-                <a class="crm-open-link" href="{{ contact.tracking_url }}" target="_blank" rel="noopener noreferrer">{{ contact.tracking_url }}</a>
-                {% endif %}
                 {% elif contact.outreach_email_status or contact.outreach_email_body or contact.outreach_email_subject %}
                 <span class="crm-open-badge">No</span>
                 {% else %}
@@ -369,8 +308,8 @@
                 —
                 {% endif %}
               </td>
-              <td class="crm-clip crm-editable" data-crm-field="notes" data-crm-value="{{ contact.notes }}" data-crm-input="textarea" tabindex="0" title="{% if contact.notes %}{{ contact.notes }}{% else %}Click to edit{% endif %}">
-                <span class="crm-editable-display">{% if contact.notes %}{{ contact.notes }}{% else %}<span class="crm-empty">—</span>{% endif %}</span>
+              <td class="crm-col-response" title="{% if contact.response_reason %}{{ contact.response_reason }}{% endif %}">
+                {% if contact.response %}{{ contact.get_response_display }}{% else %}<span class="crm-empty">—</span>{% endif %}
               </td>
               <td>{{ contact.get_stage_display }}</td>
               <td>
@@ -378,7 +317,6 @@
                   {{ contact.last_contacted_on|date:"d-m-y" }}{% if contact.last_contacted_channel %} · {{ contact.get_last_contacted_channel_display }}{% endif %}
                 {% else %}—{% endif %}
               </td>
-              <td class="crm-col-follow-up">{% if contact.next_follow_up_on %}{{ contact.next_follow_up_on|date:"d-m-y" %}{% else %}—{% endif %}</td>
               <td class="crm-col-sticky crm-col-sticky-dnc">{% if contact.do_not_contact %}Yes{% else %}No{% endif %}</td>
               <td class="crm-col-sticky crm-col-sticky-actions crm-actions">
                 <a class="crm-action" href="{% url 'crm_edit' contact.pk %}?{% if crm_filter_query %}{{ crm_filter_query }}&amp;{% endif %}page={{ page_obj.number }}">Edit</a>
@@ -391,6 +329,7 @@
                   {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
                   {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
             {% if crm_bounced_filter %}<input type="hidden" name="bounced" value="{{ crm_bounced_filter }}">{% endif %}
+            {% if crm_response_filter %}<input type="hidden" name="response" value="{{ crm_response_filter }}">{% endif %}
                   {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
                   <button type="submit" class="crm-action crm-action-danger">Delete</button>
                 </form>
@@ -398,7 +337,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="15" class="kpi-empty">No contacts yet. Add one to get started.</td>
+              <td colspan="13" class="kpi-empty">No contacts yet. Add one to get started.</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -504,6 +443,7 @@
     {% if crm_call_filter %}<input type="hidden" name="call" value="{{ crm_call_filter }}">{% endif %}
     {% if crm_opened_filter %}<input type="hidden" name="opened" value="{{ crm_opened_filter }}">{% endif %}
     {% if crm_bounced_filter %}<input type="hidden" name="bounced" value="{{ crm_bounced_filter }}">{% endif %}
+    {% if crm_response_filter %}<input type="hidden" name="response" value="{{ crm_response_filter }}">{% endif %}
     {% if crm_sort and crm_sort != "name" %}<input type="hidden" name="sort" value="{{ crm_sort }}">{% endif %}
     <div class="crm-modal-head">
       <h2 id="crm-form-heading" class="crm-modal-title">
