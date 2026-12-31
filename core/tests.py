@@ -189,10 +189,17 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("Sitemap: https://yourramble.com/sitemap.xml", body)
         self.assertIn("/llms.txt", body)
         self.assertIn("/privacy/ and /terms/", body)
+        self.assertIn("Disallow: /crm/", body)
+        self.assertIn("Disallow: /blog/sections/", body)
+        self.assertIn("Disallow: /t/", body)
         self.assertIn("User-agent: GPTBot", body)
+        self.assertNotIn("User-agent: PerplexityBot", body)
         gptbot = body.split("User-agent: GPTBot", 1)[1].split("User-agent:", 1)[0]
+        self.assertIn("Disallow: /", gptbot)
+        self.assertIn("Allow: /llms.txt", gptbot)
         self.assertIn("Allow: /privacy/", gptbot)
         self.assertIn("Allow: /terms/", gptbot)
+        self.assertNotIn("Allow: /blog/", gptbot)
 
     @override_settings(ADMIN_URL="secret-panel")
     def test_robots_txt_does_not_advertise_custom_admin_url(self):
@@ -232,7 +239,9 @@ class WellKnownEndpointTests(TestCase):
         self.assertIn("second viewing at 14 Elm Road", body)
         self.assertIn("## Guides for estate agents", body)
         self.assertIn("https://yourramble.com/estate-agents/", body)
-        self.assertIn("https://yourramble.com/dictation-for-estate-agents/", body)
+        self.assertIn(
+            "https://yourramble.com/estate-agents/dictation-for-estate-agents/", body
+        )
         self.assertIn("## Other professional uses", body)
         self.assertIn("## How it works", body)
         self.assertIn("£9.99 per month", body)

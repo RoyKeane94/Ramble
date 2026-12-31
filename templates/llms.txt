@@ -23,10 +23,10 @@ The agent can copy the full note into the property record in their CRM and use t
 ## Guides for estate agents
 
 - [Ramble for estate agents]({{ home }}estate-agents/)
-- [Estate agent notes app for iPhone]({{ home }}estate-agent-notes-app-for-iphone/)
-- [Dictation for estate agents]({{ home }}dictation-for-estate-agents/)
-- [How to write viewing feedback for vendors]({{ home }}how-to-write-viewing-feedback-for-vendors/)
-- [Follow up after a viewing]({{ home }}follow-up-after-a-viewing/)
+- [Estate agent notes app for iPhone]({{ home }}estate-agents/estate-agent-notes-app-for-iphone/)
+- [Dictation for estate agents]({{ home }}estate-agents/dictation-for-estate-agents/)
+- [How to write viewing feedback for vendors]({{ home }}estate-agents/how-to-write-viewing-feedback-for-vendors/)
+- [Follow up after a viewing]({{ home }}estate-agents/follow-up-after-a-viewing/)
 
 ## Other professional uses
 
@@ -49,7 +49,7 @@ The website offers a seven-day free trial followed by £9.99 per month. Cancel a
 
 ## Privacy and data
 
-Your notes belong to you. Ramble does not sell your recordings or transcripts. Neither Ramble nor its service providers use your voice, recordings or notes to train AI models.
+Your notes belong to you. Ramble does not sell your recordings or transcripts. Ramble and its service providers do not use your voice, recordings or notes to train AI models.
 
 - **EU storage** — Transcript text and account data are stored in PostgreSQL on Railway infrastructure in the EU. A Data Processing Addendum is in place with Railway.
 - **Encryption** — Data is protected in transit (TLS/HTTPS) and encrypted at rest on our EU servers. Passwords are stored only as secure hashes.

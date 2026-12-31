@@ -127,6 +127,8 @@ def robots_txt(request):
         "Disallow: /admin/",
         "Disallow: /mcp",
         "Disallow: /mcp/",
+        "Disallow: /mcp/grok",
+        "Disallow: /mcp/grok/",
         "Disallow: /oauth/",
         "Disallow: /api/",
         "Disallow: /healthz",
@@ -135,25 +137,30 @@ def robots_txt(request):
         "Disallow: /albums/",
         "Disallow: /notes/",
         "Disallow: /settings/",
+        "Disallow: /crm/",
         "Disallow: /kpi/",
         "Disallow: /blog/new/",
+        "Disallow: /blog/sections/",
+        "Disallow: /t/",
         "Disallow: /logout/",
         "Disallow: /forgot-password/",
         "Disallow: /signup/success/",
         "Disallow: /signup/cancel/",
     ]
-    ai_agents = [
+    # Training / extended-use tokens only — search bots (OAI-SearchBot, PerplexityBot, …)
+    # inherit User-agent: * and may index public pages. These groups may read llms.txt
+    # and legal pages only, matching our no-training commitment in /privacy/.
+    training_agents = [
         "GPTBot",
-        "ChatGPT-User",
-        "Google-Extended",
-        "anthropic-ai",
         "ClaudeBot",
-        "PerplexityBot",
+        "Google-Extended",
         "Applebot-Extended",
+        "CCBot",
+        "Meta-ExternalAgent",
     ]
 
-    ai_public_allows = [
-        "Allow: /",
+    training_allows = [
+        "Disallow: /",
         "Allow: /llms.txt",
         "Allow: /privacy/",
         "Allow: /terms/",
@@ -163,20 +170,20 @@ def robots_txt(request):
         "# Public product, blog, privacy and terms pages are crawlable.",
         "# Account, note, API and admin paths are not.",
         "# LLMs: use /llms.txt for product and data summary; /privacy/ and /terms/ for legal text.",
+        "# Search bots (not listed below) may crawl public marketing pages via User-agent: *.",
         "",
         "User-agent: *",
         *public_allows,
         *private_disallows,
         "",
-        "# AI crawlers — product context via /llms.txt; data practices via /privacy/ and /terms/",
+        "# AI training / extended-use tokens — llms.txt and legal pages only",
     ]
-    for agent in ai_agents:
+    for agent in training_agents:
         lines.extend(
             [
                 "",
                 f"User-agent: {agent}",
-                *ai_public_allows,
-                *private_disallows,
+                *training_allows,
             ]
         )
     lines.extend(
